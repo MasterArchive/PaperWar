@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paperwar v0.4.1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eee8d9;color:#34352e;font:14px monospace}header,aside,footer{padding:14px;border:1px solid #aaa18e}header{display:flex;gap:12px;flex-wrap:wrap;align-items:center}h1{font-size:22px;margin:0}#stats{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.stat{display:inline-flex;align-items:center;gap:5px;border:1px solid #b6ad99;padding:4px 6px;background:#faf6e9;white-space:nowrap}.resource-icon{width:27px;height:27px;object-fit:contain;vertical-align:middle;display:inline-block}.resource-icon[hidden]{display:none}main{display:flex;flex-wrap:wrap;align-items:flex-start}.board{flex:1 1 650px;min-width:0;max-width:1100px;padding:8px}canvas{display:block;width:100%;height:auto;aspect-ratio:3/2;background:#faf6e9;touch-action:manipulation;border:1px solid #aaa18e}aside{width:320px;flex:1 1 290px;max-width:400px}button,select{font:inherit;background:#faf6e9;border:1px solid #847b68;padding:8px;margin:3px;cursor:pointer;color:inherit}button:hover:not(:disabled){background:#ded8c6}button:disabled{opacity:.45;cursor:default}button.active{background:#d4b66f}#log{height:110px;overflow:auto;font-size:12px}small{color:#686453}h3{margin:12px 0 4px}#status{min-height:40px}.legend{display:flex;gap:12px;flex-wrap:wrap;padding:8px 2px;font-size:12px}.swatch{display:inline-block;width:12px;height:12px;vertical-align:middle;border:1px solid #777}.friendly{background:#c3d1bc}.enemy{background:#d6b5ac}.worker{background:#829bb4;border-radius:50%}#sel{line-height:1.5}.line{margin:5px 0}.muted{color:#6c685a}.warn{color:#99493d}@media(max-width:650px){aside{max-width:none;width:100%}.board{padding:3px}header{padding:8px}}
+/* Terrain colors keep the graph-paper palette. */
+.grass{background:#dce5c8}.rocky{background:#d8d4ce}.sand{background:#f0dfb4}.water{background:#c5dce3}
+.terrain-legend{display:flex;flex-wrap:wrap;gap:10px;flex-basis:100%;padding:5px 0}.boost{color:#46653c;font-weight:bold}
+/* Building art. */
+.building-icon{width:20px;height:20px;display:inline-block;vertical-align:middle;flex:none;color:inherit}
+#build button,#research button{display:inline-flex;align-items:center;gap:5px;text-align:left}
+#build button .building-icon,#research button .building-icon{color:#426346}
+.building-legend{display:flex;gap:9px;flex-wrap:wrap;align-items:center;flex-basis:100%;padding:6px 0;border-top:1px solid #d0c6b0}
+.building-legend>span{display:inline-flex;align-items:center;gap:4px}.building-legend .building-icon{color:#526b4c;width:18px;height:18px}
+/* Explicit locked, research-ready, and unavailable market states. */
+button:disabled{opacity:1;background:#d0cabc;color:#776f61;border-color:#a69c89;cursor:not-allowed}
+#market button:disabled{background:#bdb6a6;color:#615b50;border-color:#a49a86}
+#build button.locked{border-style:dashed;flex-wrap:wrap;background:#e5dfcc;color:#665839}
+#build button.locked:not(:disabled):hover{background:#d9cbaa}
+#build button.locked:disabled{background:#d0cabc;color:#776f61}
+#build button small{flex-basis:100%;font-size:10px;text-align:left;color:inherit}
+#research button.ready{border-color:#738b60;background:#e2ead5}
+#research button.ready:hover{background:#d2dfc0}
+#build button:disabled .building-icon,#research button:disabled .building-icon{color:inherit}
+</style>
+</head>
+<body>
+<header><h1>PAPERWAR / 0.4.1</h1><div id="stats"></div><label>Difficulty <select id="diff"><option>Easy</option><option selected>Normal</option><option>Medium</option><option>Hard</option><option>Insane</option></select></label><button id="start">New match</button><button id="pause">Pause</button></header>
+<main><div class="board"><canvas id="map" width="1800" height="1200" aria-label="Paperwar game map"></canvas><div class="legend"><span><i class="swatch friendly"></i> Your building</span><span><i class="swatch enemy"></i> Rival building</span><span><i class="swatch worker"></i> Worker</span><span>Fe / Cu — ore veins</span><div class="terrain-legend"><span><i class="swatch grass"></i> Grass (+25% farm)</span><span><i class="swatch rocky"></i> Rocky</span><span><i class="swatch sand"></i> Sand</span><span><i class="swatch water"></i> Water (+25% adjacent farm; blocked)</span></div><span id="building-legend" class="building-legend"></span></div></div>
+<aside><h3>Construction</h3><div id="build"></div><h3>Research</h3><small>Unlock once using Fe and Cu, then construct with money.</small><div id="research"></div><h3>Selected</h3><div id="sel">Nothing selected</div><div id="actions"></div><h3>Market</h3><div id="market"><button id="sell-iron" onclick='sell("iron")'>Sell 5 Fe</button><button id="sell-copper" onclick='sell("copper")'>Sell 5 Cu</button><button id="sell-crops" onclick='sell("crops")'>Sell 5 crops</button></div><h3>Activity</h3><div id="log"></div></aside></main>
+<footer id="status" role="status">Select a worker, then a tile or a mine/farm. Click a building to inspect it. Esc clears selection.</footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), canvas=$('map'), ctx=canvas.getContext('2d'), W=30,H=20,S=30, PLAYER_EDGE=20;
+const defs={Fabricator:{cost:250,i:10,c:5,symbol:'$'},Mine:{cost:120,i:4,c:2,symbol:'M'},Farm:{cost:100,i:2,c:2,symbol:'F'},Hospital:{cost:180,i:6,c:4,symbol:'H'}};
+// Shared vector artwork: the same icons are used on the board and in the UI.
+const buildingArt={
+ Base:'M3 21V9H7V5H17V9H21V21H3ZM9 21V14H15V21M6 12H8M16 12H18',
+ Fabricator:'M2 21V12L8 8V12L14 8V12H17V3H21V21H2ZM5 16H8M11 16H14M17 16H19',
+ Mine:'M2 21L7 4H17L22 21H2ZM7 21V14H17V21M4 14H20M7 4L17 21M17 4L7 21',
+ Farm:'M3 20H21M5 20V7M12 20V3M19 20V7M5 12Q1 11 2 7Q5 8 5 12M5 15Q9 14 9 10Q5 11 5 15M12 9Q7 8 8 4Q12 5 12 9M12 13Q17 12 16 8Q12 9 12 13M19 12Q15 11 15 7Q19 8 19 12M19 15Q23 14 22 10Q19 11 19 15',
+ Hospital:'M9 3H15V9H21V15H15V21H9V15H3V9H9Z'
+};
+const buildingPaths=Object.fromEntries(Object.entries(buildingArt).map(([k,v])=>[k,new Path2D(v)]));
+function buildingIcon(t){return `<svg class="building-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${buildingArt[t]}" fill="${t==='Hospital'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
+ctx.setTransform(2,0,0,2,0,0);
+const caps=[30,75,100,150], dirs=[[1,0],[-1,0],[0,1],[0,-1]], icons={};
+let money,iron,copper,crops,wave,seconds,period,paused,buildings,units,selected,placing,known,rival,logs,deposits,nextId,terrain;
+for(const name of ['Fe','Cu']){let img=new Image();icons[name]=img;img.onload=()=>{if(buildings)draw()};img.src=name+'.webp'}
+const same=(a,b)=>a.x===b.x&&a.y===b.y;
+const inMap=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<W&&y>=0&&y<H;
+const playerTile=(x,y)=>inMap(x,y)&&x<PLAYER_EDGE;
+const key=(x,y)=>y*W+x;
+const neighbors=(x,y)=>dirs.map(([dx,dy])=>({x:x+dx,y:y+dy}));
+const depositAt=(x,y)=>deposits.find(d=>d.x===x&&d.y===y);
+const buildingAt=(x,y)=>[...buildings,...rival.buildings].find(b=>b.x===x&&b.y===y);
+const unitAt=(x,y,except=null)=>units.find(u=>u!==except&&u.x===x&&u.y===y);
+const occupied=(x,y,except=null)=>!!(buildingAt(x,y)||unitAt(x,y,except));
+const terrainAt=(x,y)=>inMap(x,y)?terrain[y][x]:null;
+const dry=(x,y)=>inMap(x,y)&&terrainAt(x,y)!=='water';
+const passable=(x,y,u)=>playerTile(x,y)&&dry(x,y)&&!occupied(x,y,u);
+const terrainNames={grass:'Grass',rocky:'Rocky',sand:'Sand',water:'Water'};
+function makeTerrain(){
+ // Fixed, connected map: organic land patches with lakes and a winding stream.
+ const patches=[['grass',5,7,6,6],['grass',14,15,6,4.5],['grass',25,7,5,5],['rocky',12,3,5,3.5],['rocky',4,17,4.5,3],['rocky',26,16,5,3.5],['sand',18,5,4,4],['sand',21,14,4,5]];
+ const lakes=[[8,13,2.5,2],[17,10,2.1,3.1],[25,4,1.8,1.6]];
+ const grid=Array.from({length:H},(_,y)=>Array.from({length:W},(_,x)=>{
+  let t='grass';let best=Infinity;
+  for(const [kind,cx,cy,rx,ry] of patches){let v=((x-cx)/rx)**2+((y-cy)/ry)**2+.12*Math.sin(x*2.4+y*1.9);if(v<best&&v<1.3){best=v;t=kind}}
+  for(const [cx,cy,rx,ry] of lakes)if(((x-cx)/rx)**2+((y-cy)/ry)**2+.08*Math.sin(x*3+y*2)<1)t='water';
+  return t;
+ }));
+ // Keep start and ore tiles dry, including every tile of an expanded vein.
+ for(const a of [...buildings,...rival.buildings,...units,...deposits])if(grid[a.y][a.x]==='water')grid[a.y][a.x]='rocky';
+ return grid;
+}
+function farmInfo(b){const grass=terrainAt(b.x,b.y)==='grass',water=neighbors(b.x,b.y).some(p=>terrainAt(p.x,p.y)==='water');const boost=(grass?25:0)+(water?25:0);const workers=units.filter(u=>u.job===b).length;const base=4*b.level+workers*2;return {grass,water,boost,base,output:base*(100+boost)/100};}
+function buildable(t,x,y){return dry(x,y)&&!occupied(x,y)&&(t==='Mine'?!!depositAt(x,y):!depositAt(x,y));}
+const owned=b=>buildings.includes(b);
+function status(s){$('status').textContent=s}
+function note(s){logs.unshift('W'+wave+' · '+s);$('log').replaceChildren(...logs.slice(0,30).map(x=>{let d=document.createElement('div');d.textContent=x;return d}))}
+function reset(){money=500;iron=15;copper=10;crops=0;wave=0;period=[25,20,15,10,7][$('diff').selectedIndex];seconds=period;paused=false;nextId=3;buildings=[{x:4,y:9,type:'Base',level:0,owner:'player'}];units=[{id:1,x:5,y:9,job:null,order:null,path:[]},{id:2,x:5,y:10,job:null,order:null,path:[]}];selected=null;placing=null;known=new Set(['Mine','Farm']);rival={money:500,iron:15,copper:10,crops:0,buildings:[{x:25,y:9,type:'Base',level:0,owner:'rival'}]};deposits=[{x:2,y:4,s:'Fe'},{x:8,y:6,s:'Cu'},{x:13,y:3,s:'Fe'},{x:11,y:12,s:'Fe'},{x:16,y:15,s:'Cu'},{x:3,y:16,s:'Cu'},{x:23,y:4,s:'Fe'},{x:27,y:14,s:'Cu'}];
+// Extend each original deposit into a small contiguous ore vein.
+const original=deposits.slice();for(const d of original){for(const [dx,dy] of [[1,0],[0,1]]){let x=d.x+dx,y=d.y+dy;if(inMap(x,y)&&!depositAt(x,y)&&!occupied(x,y)&&((x<PLAYER_EDGE)===(d.x<PLAYER_EDGE)))deposits.push({x,y,s:d.s})}}
+terrain=makeTerrain();logs=[];$('pause').textContent='Pause';note('Match started');status('Select a worker, then a tile or a mine/farm. Esc clears selection.');refresh()}
+function pay(i,c){if(iron<i||copper<c)return false;iron-=i;copper-=c;return true}
+function research(t){let d=defs[t];if(!d||known.has(t))return;if(pay(d.i,d.c)){known.add(t);note(t+' researched');status(t+' unlocked! Select it in Construction to build for $'+d.cost+'.')}else status('Not enough resources: '+d.i+' Fe / '+d.c+' Cu required.');refresh()}
+function place(t){if(!known.has(t)||money<defs[t].cost)return;placing=t;selected=null;status(t==='Mine'?'Place Mine on a free Fe or Cu vein tile. Esc cancels.': 'Place '+t+' on a free land tile in your territory. Esc cancels.');refresh()}
+function sell(t){let v={iron,copper,crops}[t];if(v===undefined||v<5)return;if(t==='iron')iron-=5;if(t==='copper')copper-=5;if(t==='crops')crops-=5;money+=t==='crops'?25:50;refresh()}
+function upgrade(){let b=selected;if(!b||!owned(b)||b.level>=3)return;let n=b.level+1;if(pay(4*n,2*n)){b.level++;note(b.type+' upgraded to Lv '+b.level)}else status('Not enough resources.');refresh()}
+function recruit(){if(money<50||units.length>=caps[buildings[0].level])return;let base=buildings[0],spots=[];for(let y=0;y<H;y++)for(let x=0;x<PLAYER_EDGE;x++)if(dry(x,y)&&!occupied(x,y)&&!depositAt(x,y))spots.push({x,y});spots.sort((a,b)=>Math.abs(a.x-base.x)+Math.abs(a.y-base.y)-Math.abs(b.x-base.x)-Math.abs(b.y-base.y));if(!spots.length){status('No free recruitment tile.');return}money-=50;units.push({...spots[0],id:nextId++,job:null,order:null,path:[]});refresh()}
+function findPath(u,goals){const targets=new Set(goals.filter(p=>passable(p.x,p.y,u)).map(p=>key(p.x,p.y)));if(!targets.size)return null;const start=key(u.x,u.y),q=[{x:u.x,y:u.y}],prev=new Map([[start,null]]);let end=null;for(let i=0;i<q.length;i++){let p=q[i],k=key(p.x,p.y);if(targets.has(k)){end=k;break}for(const n of neighbors(p.x,p.y)){let nk=key(n.x,n.y);if(!passable(n.x,n.y,u)||prev.has(nk))continue;prev.set(nk,k);q.push(n)}}if(end===null)return null;let path=[];while(end!==start){path.push({x:end%W,y:Math.floor(end/W)});end=prev.get(end)}return path.reverse()}
+function orderGoals(o){return o.kind==='job'||o.kind==='approach'?neighbors(o.x,o.y):[{x:o.x,y:o.y}]}
+function finishOrder(u){let o=u.order;if(!o)return;u.order=null;u.path=[];if(o.kind==='job'){u.job=o.b;note('Worker '+u.id+' assigned to '+o.b.type);status('Worker '+u.id+' is working beside '+o.b.type+'.')}else if(u===selected)status('Worker '+u.id+' reached destination.');}
+function issue(u,o){let path=findPath(u,orderGoals(o));if(path===null){status('Destination blocked or unreachable. Worker remains in place.');return false}u.job=null;u.order=o;u.path=path;if(!path.length)finishOrder(u);else status(o.kind==='job'?'Worker '+u.id+' moving to '+o.b.type+'.':'Worker '+u.id+' moving.');return true}
+function moveUnits(){if(paused)return;let changed=false;for(const u of units){if(!u.order)continue;let next=u.path[0];if(!next||!passable(next.x,next.y,u)){let path=findPath(u,orderGoals(u.order));if(path===null){u.order=null;u.path=[];if(u===selected)status('Route blocked. Worker stopped safely.');changed=true;continue}u.path=path;next=path[0]}if(next){u.x=next.x;u.y=next.y;u.path.shift();changed=true}if(!u.path.length){finishOrder(u);changed=true}}if(changed){renderSelected();draw()}}
+function cancel(){selected=null;placing=null;status('Selection cleared.');refresh()}
+function releaseWorker(id){let u=units.find(w=>w.id===id);if(!u)return;u.job=null;u.order=null;u.path=[];selected=u;placing=null;status('Worker '+id+' released. Select a destination.');refresh()}
+function rivalBuild(){
+ const types=['Fabricator','Mine','Farm'],preferred=types[rival.buildings.length%4===2?1:rival.buildings.length%4===3?2:0],base=rival.buildings[0];
+ for(const type of [preferred,...types.filter(t=>t!==preferred)]){
+  if(rival.money<defs[type].cost)continue;const candidates=[];
+  for(let y=1;y<H-1;y++)for(let x=PLAYER_EDGE;x<W;x++){
+   if(!buildable(type,x,y))continue;
+   const nearest=Math.min(...rival.buildings.map(v=>Math.abs(v.x-x)+Math.abs(v.y-y)));
+   if(nearest<2&&type!=='Mine')continue;
+   const distance=Math.abs(base.x-x)+Math.abs(base.y-y),spread=rival.buildings.filter(v=>v.x===x||v.y===y).length;
+   const bonus=type==='Farm'?farmInfo({x,y,level:1}).boost:0;
+   candidates.push({x,y,score:distance*.55+spread*1.4+Math.random()*4-bonus*.07});
+  }
+  if(!candidates.length)continue;candidates.sort((a,b)=>a.score-b.score);const {x,y}=candidates[0];rival.money-=defs[type].cost;rival.buildings.push({x,y,type,level:1,owner:'rival'});note('Rival built '+type);return;
+ }
+}
+function tick(){wave++;money+=25+(buildings[0].level===3?50:0);for(const b of buildings){let workers=units.filter(u=>u.job===b).length;if(b.type==='Fabricator')money+=100*b.level;if(b.type==='Mine'){let d=depositAt(b.x,b.y);iron+=3*b.level+workers+(d?.s==='Fe'?2*b.level:0);copper+=b.level+workers+(d?.s==='Cu'?2*b.level:0)}if(b.type==='Farm')crops+=farmInfo(b).output}rival.money+=25;for(const b of rival.buildings){if(b.type==='Fabricator')rival.money+=100*b.level;if(b.type==='Mine'){let d=depositAt(b.x,b.y);rival.iron+=3*b.level+(d?.s==='Fe'?2*b.level:0);rival.copper+=b.level+(d?.s==='Cu'?2*b.level:0)}if(b.type==='Farm')rival.crops+=farmInfo(b).output}rivalBuild();note('Production collected');refresh()}
+function statIcon(s){return `<img class="resource-icon" src="${s}.webp" alt="" onerror="this.hidden=true"><strong>${s}</strong>`}
+function renderSelected(){let s=selected,actions=$('actions'),text=$('sel');if(!s){text.textContent='Nothing selected';actions.innerHTML=placing?'<button onclick="cancel()">Cancel placement</button>':'';return}if(s.type){let own=owned(s),workers=units.filter(u=>u.job===s),d=depositAt(s.x,s.y);text.textContent=`${own?'Your':'Rival'} ${s.type} / Lv ${s.level}`+(own&&['Mine','Farm'].includes(s.type)?` · ${workers.length} working`:'')+(s.type==='Mine'&&d?` · ${d.s} deposit`:'');if(s.type==='Farm'){const f=farmInfo(s);for(const [label,value] of [['Terrain',terrainNames[terrainAt(s.x,s.y)]],['Grass bonus',f.grass?'+25%':'+0%'],['Adjacent water bonus',f.water?'+25%':'+0%'],['Total terrain boost','+'+f.boost+'%'],['Base crops / wave',f.base],['Actual crops / wave',f.output]]){const line=document.createElement('div');line.className='line'+(label==='Total terrain boost'||label==='Actual crops / wave'?' boost':'');line.textContent=label+': '+value;text.appendChild(line)}}actions.innerHTML=own?`${s.level<3?`<button onclick="upgrade()">Upgrade (${4*(s.level+1)} Fe / ${2*(s.level+1)} Cu)</button>`:''}${s.type==='Base'?'<button onclick="recruit()">Recruit worker $50</button>':''}${workers.map(u=>`<button onclick="releaseWorker(${u.id})">Release worker ${u.id}</button>`).join('')}<button onclick="cancel()">Clear</button>`:'<button onclick="cancel()">Clear</button>'}else{text.textContent=`Worker ${s.id} · ${s.job?'Working at '+s.job.type:s.order?'Moving':'Idle'}`;actions.innerHTML=`${s.job||s.order?`<button onclick="releaseWorker(${s.id})">Stop / unassign</button>`:''}<button onclick="cancel()">Clear</button>`}}
+function refresh(){$('stats').innerHTML=`<span class="stat">Wave ${wave} · ${seconds}s</span><span class="stat">$ <b>${money}</b></span><span class="stat">${statIcon('Fe')} <b>${iron}</b></span><span class="stat">${statIcon('Cu')} <b>${copper}</b></span><span class="stat">Crops <b>${crops}</b></span><span class="stat">Units ${units.length}/${caps[buildings[0].level]}</span><span class="stat">Rival ${rival.buildings.length}</span>`;renderEconomyButtons();renderSelected();draw()}
+function renderEconomyButtons(){
+ $('build').innerHTML=Object.keys(defs).map(t=>{const d=defs[t],ready=iron>=d.i&&copper>=d.c;
+  if(!known.has(t))return `<button class="locked" ${ready?'':'disabled'} title="Research required: ${d.i} Fe / ${d.c} Cu" onclick='research("${t}")'>${buildingIcon(t)} Unlock ${t}<small>Research: ${d.i} Fe / ${d.c} Cu</small></button>`;
+  return `<button class="${placing===t?'active':''}" ${money<d.cost?'disabled':''} title="${money<d.cost?'Not enough money':'Place '+t}" onclick='place("${t}")'>${buildingIcon(t)} ${t} $${d.cost}</button>`;
+ }).join('');
+ $('research').innerHTML=Object.keys(defs).filter(t=>!known.has(t)).map(t=>{const d=defs[t],ready=iron>=d.i&&copper>=d.c;return `<button class="${ready?'ready':''}" ${ready?'':'disabled'} title="${ready?'Unlock '+t:'Not enough resources'}" onclick='research("${t}")'>${buildingIcon(t)} ${t}: ${d.i} Fe / ${d.c} Cu</button>`}).join('')||'All prototype research unlocked';
+ for(const [t,v] of Object.entries({iron,copper,crops})){const b=$('sell-'+t);b.disabled=v<5;b.title=v<5?'Need at least 5; available: '+v:'Sell 5 for $'+(t==='crops'?25:50);}
+}
+function drawDeposit(d){let x=d.x*S,y=d.y*S,img=icons[d.s];ctx.fillStyle=d.s==='Fe'?'#e7b5a8':'#c87536';ctx.fillRect(x+2,y+2,26,26);if(img.complete&&img.naturalWidth)ctx.drawImage(img,x+2,y+2,26,26);else{ctx.fillStyle='#302b24';ctx.font='bold 13px monospace';ctx.fillText(d.s,x+5,y+18)}ctx.strokeStyle='#685b4b';ctx.strokeRect(x+2,y+2,26,26)}
+function drawBuilding(b){
+ const x=b.x*S,y=b.y*S,enemy=b.owner==='rival',active=b===selected;
+ const ink=enemy?'#793e36':'#36543a', edge=enemy?'#a65f54':'#66805e';
+ const paper=enemy?'#e1bdb5':'#d0ddc9';
+ ctx.save();ctx.translate(x,y);
+ // A small printed paper token with an ownership tint and a level-weighted border.
+ ctx.fillStyle='#5f554026';ctx.fillRect(3,4,26,25);
+ ctx.fillStyle=paper;ctx.fillRect(2,2,26,26);
+ ctx.fillStyle='#ffffff40';ctx.fillRect(3,3,24,2);
+ ctx.strokeStyle=edge;ctx.lineWidth=1+b.level*.28;ctx.strokeRect(2.5,2.5,25,25);
+ if(b.level>=2){ctx.lineWidth=.55;ctx.strokeRect(4.3,4.3,21.4,21.4)}
+ // Building silhouette: scaled to leave a dedicated bottom label strip.
+ ctx.save();ctx.translate(5.8,4.2);ctx.scale(.76,.76);
+ ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=1.65;ctx.lineJoin='round';ctx.lineCap='round';
+ if(b.type==='Hospital')ctx.fill(buildingPaths[b.type]);else ctx.stroke(buildingPaths[b.type]);
+ ctx.restore();
+ ctx.fillStyle=ink;ctx.font='bold 7.5px monospace';ctx.textBaseline='alphabetic';
+ const d=depositAt(b.x,b.y);
+ ctx.fillText(b.type==='Mine'&&d?d.s:({Base:'B',Fabricator:'F',Mine:'M',Farm:'A',Hospital:'H'})[b.type],5,25);
+ ctx.textAlign='right';ctx.fillText(String(b.level),25,25);
+ // A gold selection outline does not replace the ownership color.
+ if(active){ctx.strokeStyle='#a07829';ctx.lineWidth=1.5;ctx.strokeRect(.8,.8,28.4,28.4)}
+ ctx.restore();
+}
+function drawTerrain(){
+ const palette={grass:'#e4e9d1',rocky:'#e0dcd4',sand:'#f2e4bd',water:'#c7dfe5'};
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const t=terrainAt(x,y),px=x*S,py=y*S,seed=(x*73+y*131)%19;
+  ctx.fillStyle=palette[t];ctx.fillRect(px,py,S,S);
+  ctx.save();ctx.translate(px,py);ctx.lineWidth=.8;ctx.lineCap='round';ctx.beginPath();
+  if(t==='grass'){ctx.strokeStyle='#849c6560';let a=5+seed,b=7+seed%9;ctx.moveTo(a,b+5);ctx.lineTo(a-2,b+1);ctx.moveTo(a,b+5);ctx.lineTo(a,b);ctx.moveTo(a,b+5);ctx.lineTo(a+3,b+2);}
+  else if(t==='rocky'){ctx.strokeStyle='#81796d70';let a=5+seed%10,b=9+seed%7;ctx.moveTo(a,b+5);ctx.lineTo(a+3,b);ctx.lineTo(a+9,b+1);ctx.lineTo(a+12,b+6);ctx.closePath();ctx.moveTo(a+3,b);ctx.lineTo(a+6,b+6);}
+  else if(t==='sand'){ctx.strokeStyle='#b39b6855';for(let k=0;k<3;k++){let a=4+(seed+k*8)%23,b=6+(seed*2+k*7)%19;ctx.moveTo(a,b);ctx.lineTo(a+1.5,b);}}
+  else{ctx.strokeStyle='#6799ad80';for(let k=0;k<2;k++){let a=4+(seed+k*5)%9,b=8+k*12;ctx.moveTo(a,b);ctx.quadraticCurveTo(a+4,b-3,a+8,b);ctx.quadraticCurveTo(a+12,b+3,a+16,b);}}
+  ctx.stroke();ctx.restore();
+ }
+ // Shorelines: emphasize the actual blocked cells without hiding the grid.
+ ctx.strokeStyle='#80a7ad';ctx.lineWidth=1.1;ctx.beginPath();for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(terrainAt(x,y)==='water'){let a=x*S,b=y*S;if(terrainAt(x-1,y)!=='water'){ctx.moveTo(a,b);ctx.lineTo(a,b+S)}if(terrainAt(x+1,y)!=='water'){ctx.moveTo(a+S,b);ctx.lineTo(a+S,b+S)}if(terrainAt(x,y-1)!=='water'){ctx.moveTo(a,b);ctx.lineTo(a+S,b)}if(terrainAt(x,y+1)!=='water'){ctx.moveTo(a,b+S);ctx.lineTo(a+S,b+S)}}ctx.stroke();
+}
+function draw(){ctx.clearRect(0,0,900,600);drawTerrain();ctx.fillStyle='#b46a5d0a';ctx.fillRect(PLAYER_EDGE*S,0,(W-PLAYER_EDGE)*S,H*S);ctx.strokeStyle='#ddd5c3';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<=W;x++){ctx.moveTo(x*S,0);ctx.lineTo(x*S,600)}for(let y=0;y<=H;y++){ctx.moveTo(0,y*S);ctx.lineTo(900,y*S)}ctx.stroke();ctx.save();ctx.strokeStyle='#aa9380';ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(PLAYER_EDGE*S,0);ctx.lineTo(PLAYER_EDGE*S,600);ctx.stroke();ctx.restore();ctx.fillStyle='#746653';ctx.font='13px monospace';ctx.fillText('YOUR TERRITORY',10,20);ctx.fillText('RIVAL ECONOMY',PLAYER_EDGE*S+10,20);for(const d of deposits)drawDeposit(d);for(const b of [...buildings,...rival.buildings])drawBuilding(b);if(selected&&!selected.type&&selected.path.length){ctx.save();ctx.strokeStyle='#56788f';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(selected.x*S+15,selected.y*S+15);for(const p of selected.path)ctx.lineTo(p.x*S+15,p.y*S+15);ctx.stroke();ctx.restore()}for(const u of units){let x=u.x*S+15,y=u.y*S+15;ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.fillStyle=u===selected?'#d4b66f':u.job?'#8eab79':'#829bb4';ctx.fill();ctx.strokeStyle=u===selected?'#7f6024':'#41566a';ctx.lineWidth=u===selected?2:1.3;ctx.stroke();ctx.fillStyle='#273845';ctx.font='bold 8px monospace';ctx.textAlign='center';ctx.fillText(u.job?'W':u.id,x,y+3);ctx.textAlign='start'}}
+canvas.addEventListener('click',e=>{let r=canvas.getBoundingClientRect(),x=Math.floor((e.clientX-r.left-canvas.clientLeft)*W/canvas.clientWidth),y=Math.floor((e.clientY-r.top-canvas.clientTop)*H/canvas.clientHeight);if(!inMap(x,y)){status('Outside the map.');return}let b=buildingAt(x,y),u=unitAt(x,y);if(placing){if(!playerTile(x,y)||occupied(x,y)){status('Cannot build here: tile occupied or outside your territory.');return}if(!dry(x,y)){status('Cannot build on water.');return}if(placing==='Mine'&&!depositAt(x,y)){status('Mines require a Fe or Cu ore vein.');return}if(depositAt(x,y)&&placing!=='Mine'){status('This mineral tile is reserved for a Mine.');return}if(money<defs[placing].cost)return;money-=defs[placing].cost;buildings.push({x,y,type:placing,level:1,owner:'player'});note(placing+' built');placing=null;status('Building constructed.')}else if(u){selected=u;status('Worker '+u.id+' selected. Click a destination or a mine/farm.')}else if(selected&&!selected.type&&playerTile(x,y)){if(!dry(x,y)){status('Water is impassable. Worker remains on land.');return}if(b){if(owned(b)&&['Mine','Farm'].includes(b.type))issue(selected,{kind:'job',x,y,b});else issue(selected,{kind:'approach',x,y})}else issue(selected,{kind:'move',x,y})}else if(b){selected=b;status((owned(b)?'Your ':'Rival ')+b.type+' selected.')}else if(!playerTile(x,y)){status('Workers cannot enter rival territory in this prototype.')}else{selected=null;status(depositAt(x,y)?depositAt(x,y).s+' ore vein: Mine can be placed here.':terrainAt(x,y)==='water'?'Water: impassable.':terrainNames[terrainAt(x,y)]+' tile.')}refresh()});
+canvas.addEventListener('contextmenu',e=>{e.preventDefault();cancel()});document.addEventListener('keydown',e=>{if(e.key==='Escape')cancel()});$('start').onclick=reset;$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause'};setInterval(()=>{if(paused)return;if(--seconds<=0){seconds=period;tick()}else refresh()},1000);setInterval(moveUnits,110);$('building-legend').innerHTML=Object.keys(buildingArt).map(t=>`<span>${buildingIcon(t)} ${t}</span>`).join('');reset();
+</script>
+</body>
+</html>
