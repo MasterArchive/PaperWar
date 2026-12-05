@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paperwar v1.4</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eee8d9;color:#34352e;font:14px monospace}header,aside,footer{padding:14px;border:1px solid #aaa18e}header{display:flex;gap:12px;flex-wrap:wrap;align-items:center}h1{font-size:22px;margin:0}#stats{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.stat{display:inline-flex;align-items:center;gap:5px;border:1px solid #b6ad99;padding:4px 6px;background:#faf6e9;white-space:nowrap}.resource-icon{width:27px;height:27px;object-fit:contain;vertical-align:middle;display:inline-block}.resource-icon[hidden]{display:none}main{display:flex;flex-wrap:wrap;align-items:flex-start}.board{flex:1 1 650px;min-width:0;max-width:1100px;padding:8px}canvas{display:block;width:100%;height:auto;aspect-ratio:3/2;background:#faf6e9;touch-action:manipulation;border:1px solid #aaa18e}aside{width:320px;flex:1 1 290px;max-width:400px}button,select{font:inherit;background:#faf6e9;border:1px solid #847b68;padding:8px;margin:3px;cursor:pointer;color:inherit}button:hover:not(:disabled){background:#ded8c6}button:disabled{opacity:.45;cursor:default}button.active{background:#d4b66f}#log{height:110px;overflow:auto;font-size:12px}small{color:#686453}h3{margin:12px 0 4px}#status{min-height:40px}.legend{display:flex;gap:12px;flex-wrap:wrap;padding:8px 2px;font-size:12px}.swatch{display:inline-block;width:12px;height:12px;vertical-align:middle;border:1px solid #777}.friendly{background:#c3d1bc}.enemy{background:#d6b5ac}.worker{background:#829bb4;border-radius:50%}#sel{line-height:1.5}.line{margin:5px 0}.muted{color:#6c685a}.warn{color:#99493d}@media(max-width:650px){aside{max-width:none;width:100%}.board{padding:3px}header{padding:8px}}
+/* Terrain colors keep the graph-paper palette. */
+.grass{background:#dce5c8}.rocky{background:#d8d4ce}.sand{background:#f0dfb4}.water{background:#c5dce3}
+.terrain-legend{display:flex;flex-wrap:wrap;gap:10px;flex-basis:100%;padding:5px 0}.boost{color:#46653c;font-weight:bold}
+/* Building art. */
+.building-icon{width:20px;height:20px;display:inline-block;vertical-align:middle;flex:none;color:inherit}
+#build button,#research button{display:inline-flex;align-items:center;gap:5px;text-align:left}
+#build button .building-icon,#research button .building-icon{color:#426346}
+.building-legend{display:flex;gap:9px;flex-wrap:wrap;align-items:center;flex-basis:100%;padding:6px 0;border-top:1px solid #d0c6b0}
+.building-legend>span{display:inline-flex;align-items:center;gap:4px}.building-legend .building-icon{color:#526b4c;width:18px;height:18px}
+/* Explicit locked, research-ready, and unavailable market states. */
+button:disabled{opacity:1;background:#d0cabc;color:#776f61;border-color:#a69c89;cursor:not-allowed}
+#market button:disabled{background:#bdb6a6;color:#615b50;border-color:#a49a86}
+#build button.locked{border-style:dashed;flex-wrap:wrap;background:#e5dfcc;color:#665839}
+#build button.locked:not(:disabled):hover{background:#d9cbaa}
+#build button.locked:disabled{background:#d0cabc;color:#776f61}
+#build button small{flex-basis:100%;font-size:10px;text-align:left;color:inherit}
+#research button.ready{border-color:#738b60;background:#e2ead5}
+#research button.ready:hover{background:#d2dfc0}
+#build button:disabled .building-icon,#research button:disabled .building-icon{color:inherit}
+
+/* Research notebook */
+#research-tree{width:min(860px,94vw);max-height:90vh;overflow:auto;background:#f5f0e2;color:#34352e;border:2px solid #847b68;padding:20px;box-shadow:5px 7px #3a342c35;font:14px monospace}
+#research-tree::backdrop{background:#34352e88}.tree-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.tree-head h2{margin:0;font-size:21px}.tree-root{width:180px;margin:15px auto 0;padding:12px;text-align:center;border:1px solid #65805e;background:#ceddc5;font-weight:bold}.tree-scroll{overflow-x:auto;padding:0 0 10px}.tree-branches{display:grid;grid-template-columns:repeat(4,minmax(145px,1fr));min-width:620px;gap:14px;position:relative;padding-top:29px}.tree-branches:before{content:'';position:absolute;top:14px;left:12.5%;right:12.5%;border-top:1px solid #978b76}.tree-root:after{content:'';position:absolute}.tree-stem{height:15px;border-left:1px solid #978b76;width:1px;margin:0 auto -15px}.tree-branch{position:relative;text-align:center}.tree-branch:before{content:'';position:absolute;top:-15px;left:50%;height:15px;border-left:1px solid #978b76}.branch-name{padding:7px;border:1px solid #a69c89;background:#e6dfce;font-weight:bold}.tree-node{display:block;width:100%;margin:15px 0 0;min-height:76px;position:relative;white-space:normal}.tree-node:before{content:'';position:absolute;left:50%;top:-16px;height:15px;border-left:1px solid #978b76}.tree-node .building-icon{width:24px;height:24px;margin-right:4px}.tree-node span{display:block;font-size:11px;margin-top:5px}.tree-node.done{background:#ceddc5;color:#36543a;border-color:#65805e}.tree-node.available{background:#f3dfaa;border-color:#ad8d48}.tree-node.future{background:#e0ddd4;border-style:dashed;color:#776f61}.tree-key{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:12px}.rival-worker{background:#d6a79e;border-radius:50%}.soldier{background:#b5c8b3;border-radius:50%}.info-output{padding:6px 8px;border:1px solid #a9b99b;background:#e3ebd8;margin:7px 0}.worker-list{font-size:12px;margin:5px 0;color:#526b4c}
+#peace-dialog{max-width:min(460px,92vw);background:#f5f0e2;color:#34352e;border:2px solid #a65f54;padding:20px;font:14px monospace}#peace-dialog::backdrop{background:#34352e88}.item-swatch{background:#ead4a1;border-color:#a07829}.diplomacy-broken{color:#99493d;font-weight:bold}
+
+.map-wrap{position:relative}.attack-popup{position:absolute;z-index:5;width:220px;max-width:95%;padding:10px;background:#f5f0e2;border:2px solid #a65f54;box-shadow:3px 4px #544b3833;font-size:12px}.attack-popup[hidden]{display:none}.attack-popup strong{color:#793e36}.attack-popup p{margin:6px 0}.attack-popup button{padding:6px;margin:3px 3px 0 0}.attack-popup #attack-confirm{background:#dfb8ae}.activity-panel{margin:0 8px 8px;border:1px solid #aaa18e;padding:8px 12px;background:#f5f0e2;max-width:1490px}.activity-panel h3{margin:0 0 6px}#log{height:100px;overflow:auto}.market-qty{display:flex;align-items:center;gap:5px;flex-wrap:wrap}#market button{display:block;width:100%;margin:4px 0;text-align:left}#market button:disabled{background:#bdb6a6;color:#615b50}.market-qty select{padding:6px}.market-hint{display:block;margin:5px 0}
+
+/* v0.9 notebook layout and map tools */
+.activity-panel{margin:8px 0 0;max-width:none;width:100%;min-width:0}.activity-head,.map-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.activity-head h3{margin:0}.activity-head select,.map-tools button{padding:5px;margin:2px}.map-tools{margin-bottom:5px}.map-tools small{flex:1}.map-viewport{overflow:auto;border:1px solid #aaa18e;max-width:100%;max-height:none;overscroll-behavior:contain}.map-wrap{width:100%;min-width:0}canvas{border:0;touch-action:none;user-select:none}.map-wrap .selection-box{position:absolute;pointer-events:none;border:1px solid #a07829;background:#d4b66f38;z-index:4}.selection-box[hidden]{display:none}#victory-dialog{width:min(440px,92vw);background:#f5f0e2;color:#34352e;border:2px solid #65805e;padding:20px;font:14px monospace}#victory-dialog::backdrop{background:#34352e88}.victory-stats{display:grid;grid-template-columns:1fr auto;gap:10px;border-top:1px solid #aaa18e;border-bottom:1px solid #aaa18e;padding:12px 0;margin:12px 0}.victory-stats b{text-align:right}.rubble-swatch{background:#c5beb0;border-color:#847b68}.queue-controls{display:flex;flex-wrap:wrap;align-items:center;gap:5px}.queue-controls select{padding:5px}
+#setup{color:#34352e;background:#f5f0e2;border:2px solid #65805e;padding:24px;width:min(360px,94vw);font:inherit}#setup::backdrop{background:#34352e88}#begin,#enqueue{background:#ceddc5}#workshop{padding:.5em;border:1px solid #a69c89}#workshop label{display:inline-block}#pickup{border-color:#8b7848}
+#setup{width:min(420px,92vw);box-sizing:border-box;max-height:85dvh;overflow:auto}#setup h2{margin-top:0}.rule-sheet,#changes{border-top:1px solid #b6ad99;padding:10px 0}.rule-sheet h3,#changes h4{margin:0 0 5px}.rule-sheet ul{padding-left:1.3em}#changes summary{cursor:pointer;font-weight:bold;padding:4px 0}#changes h4{margin-top:10px}#changes p{font-size:.9em;margin:0}#begin{margin-top:10px}#rules-list{display:grid;grid-template-columns:1fr auto;gap:3px 12px;margin:8px 0}#rules-list dd{margin:0;font-weight:bold;text-align:right}#difficulty-icons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:12px 0}#difficulty-icons button{padding:5px 1px;font-size:clamp(9px,2.5vw,12px);min-width:0}#difficulty-icons canvas{display:block;width:36px;height:36px;margin:0 auto 4px}#difficulty-icons button[aria-pressed=true]{background:#d9e1ca;border:2px solid #677a59}#save-info{font-size:.8em;overflow-wrap:anywhere}</style>
+</head>
+<body>
+<header><h1>PAPERWAR / 1.4</h1><div id="stats"></div><span id="difficulty-label"></span><button id="start">New match</button><button id="save-game" disabled>Save game</button><button id="pause">Pause</button></header>
+<main><div class="board"><div class="map-tools"><small>Drag to select units · Scroll map at higher zoom</small><div><button id="zoom-out" aria-label="Zoom out">−</button><span id="zoom-label">100%</span><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-reset">Fit</button></div></div><div class="map-viewport" id="map-viewport"><div class="map-wrap" id="map-wrap"><canvas id="map" width="1800" height="1200" aria-label="Paperwar game map"></canvas><div class="attack-popup" id="attack-popup" hidden role="dialog" aria-label="Confirm attack"><strong>Confirm attack?</strong><p id="attack-target"></p><button id="attack-confirm">Attack</button><button id="attack-cancel">Cancel</button></div><div id="pickup" class="attack-popup" hidden role="dialog" aria-label="Confirm pickup"><strong id="pickup-title"></strong><p id="pickup-info"></p><button id="pickup-yes">Grab</button><button id="pickup-no">Cancel</button></div><div id="selection-box" class="selection-box" hidden></div></div></div><div class="legend"><span><i class="swatch friendly"></i> Your building</span><span><i class="swatch enemy"></i> Rival building</span><span><i class="swatch worker"></i> Worker</span><span><i class="swatch rival-worker"></i> Rival worker</span><span><i class="swatch soldier"></i> Soldier</span><span><i class="swatch item-swatch"></i> Ground equipment</span><span>Fe / Cu — ore veins</span><span><i class="swatch rubble-swatch"></i> Ruins</span><div class="terrain-legend"><span><i class="swatch grass"></i> Grass (+25% farm)</span><span><i class="swatch rocky"></i> Rocky</span><span><i class="swatch sand"></i> Sand</span><span><i class="swatch water"></i> Water (+25% adjacent farm; blocked)</span></div><span id="building-legend" class="building-legend"></span></div><section class="activity-panel"><div class="activity-head"><h3>Activity</h3><label>Filter <select id="log-filter"><option value="all">All events</option><option value="economy">Economy</option><option value="construction">Construction / research</option><option value="units">Units / equipment</option><option value="general">General</option></select></label></div><div id="log"></div></section></div>
+<aside><h3>Construction</h3><div id="build"></div><h3>Research</h3><small>Unlock once using Fe and Cu, then construct with money.</small><div id="research"><button id="open-research" onclick="openResearch()">Open research tree</button><span id="research-count"></span></div><h3>Selected</h3><div id="sel">Nothing selected</div><div id="actions"></div><div id="workshop" hidden><label>Item <select id="recipe"></select></label> <label>Quantity <select id="quantity"><option>1</option><option>5</option><option>10</option><option>20</option></select></label><button id="enqueue"></button></div><h3>Market</h3><div class="market-qty"><label for="sale-qty">Sell quantity</label><select id="sale-qty"><option value="5">5</option><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option><option value="all">All</option></select></div><div id="market"><button id="sell-iron" onclick='sell("iron")'>Sell 5 Fe</button><button id="sell-copper" onclick='sell("copper")'>Sell 5 Cu</button><button id="sell-crops" onclick='sell("crops")'>Sell 5 crops</button></div><small class="market-hint">Fe / Cu: $10 each · Crops: $5 each</small></aside></main>
+<footer id="status" role="status">Select a worker, then a tile or a mine/farm. Click a building to inspect it. Esc clears selection.</footer>
+<dialog id="research-tree" aria-labelledby="tree-title"><div class="tree-head"><h2 id="tree-title">RESEARCH / TECHNOLOGIES</h2><button onclick="closeResearch()">Close ×</button></div><p id="tree-resources"></p><div class="tree-scroll"><div class="tree-root">FOUNDATION<br><small>Starting knowledge</small></div><div class="tree-stem"></div><div id="tree-branches" class="tree-branches"></div></div><div class="tree-key"><span>Green: unlocked</span><span>Gold: affordable</span><span>Grey: unavailable / future</span></div><p><small>Research is shared across your faction and is independent of your base level. All current nodes connect directly to Foundation; branch grouping is organizational. Future nodes are previews only.</small></p></dialog>
+<dialog id="peace-dialog" aria-labelledby="peace-title"><h2 id="peace-title">Break the peace?</h2><p>Entering rival territory will break the peace and remove the border for both factions.</p><p>Both factions may cross the border after confirmation. Soldiers can receive attack orders after peace is broken. Rival workers remain non-combat units in this version.</p><button id="peace-cancel">Cancel</button><button id="peace-continue">Continue — break peace</button></dialog>
+<dialog id="victory-dialog"><h2>VICTORY</h2><p>Rival base defeated.</p><div class="victory-stats" id="victory-stats"></div><button id="victory-review">Review map</button><button id="victory-new">New match</button></dialog>
+<dialog id="setup" aria-labelledby="setup-title"><h2 id="setup-title">Paperwar</h2><button id="load-game" disabled>Continue saved game</button><p id="save-info" role="status"></p><div id="difficulty-icons" role="group" aria-label="Choose difficulty"></div><label>Difficulty <select id="diff"><option>Easy</option><option selected>Normal</option><option>Medium</option><option>Hard</option><option>Insane</option></select></label><p id="wave-preview"></p>
+<section class="rule-sheet" aria-labelledby="rules-title"><h3 id="rules-title"></h3><dl id="rules-list"></dl><small>DEF, EDEF, GEO and PK are reserved for future systems.</small></section>
+<details id="changes"><summary>Changelog</summary>
+<h4>v1.4 · Saves and menu</h4><p>Local manual saves, autosaves, continue game, difficulty emblems and complete update history.</p><h4>v1.3 · Difficulty modifiers</h4><p>Allied and enemy health now scale with difficulty. Preview all six multipliers before starting a match.</p>
+<h4>v1.2 · Base defense</h4><p>Rival bases defend themselves after peace breaks. Damaged buildings display health, and strikes appear on the map. All difficulties use 15-second waves.</p>
+<h4>v1.1 · Movement</h4><p>Release all workers from a workplace. Transports can turn to fit through narrow passages.</p>
+<h4>v1.0 · Equipment</h4><p>Four-seat transports, helmets, pickaxes, hoes, and batch crafting. Choose your difficulty before the match.</p>
+<h4>v0.9 · Interface</h4><p>Map-aligned activity panel, zoom, group movement and victory summary.</p>
+<h4>v0.8 · Combat commands</h4><p>Attack confirmation, moved activity panel and market quantity choices.</p>
+<h4>v0.7 · Military</h4><p>Visible carried swords and worker-only rival development.</p>
+<h4>v0.6 · Industry</h4><p>Factories, sword production, ground pickup and peace-breaking warning.</p>
+<h4>v0.5 · Recruitment</h4><p>Research tree, barracks, soldiers and workers inside buildings.</p>
+<h4>v0.4 · Terrain and economy</h4><p>Grass, rock, sand, water, farm bonuses and ore-vein mine placement.</p>
+<h4>v0.3 · Visuals</h4><p>Paper-style map visuals and building artwork.</p>
+<h4>v0.2 · Resources</h4><p>Fe and Cu icons, clearer rival buildings and movement corrections.</p>
+<h4>v0.1 · First playable prototype</h4><p>Wave economy, workers, construction, research and rival AI.</p></details><button id="begin">Start match</button> <button id="resume-match">Back to match</button></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), canvas=$('map'), ctx=canvas.getContext('2d'), W=30,H=20,S=30, PLAYER_EDGE=20;
+const defs={Fabricator:{cost:250,i:10,c:5,symbol:'$'},Mine:{cost:120,i:4,c:2,symbol:'M'},Farm:{cost:100,i:2,c:2,symbol:'F'},Hospital:{cost:180,i:6,c:4,symbol:'H'},Barracks:{cost:200,i:15,c:5,symbol:'BR'},Factory:{cost:300,i:20,c:10,symbol:'FC'}};
+// Shared vector artwork: the same icons are used on the board and in the UI.
+const buildingArt={
+ Base:'M3 21V9H7V5H17V9H21V21H3ZM9 21V14H15V21M6 12H8M16 12H18',
+ Fabricator:'M2 21V12L8 8V12L14 8V12H17V3H21V21H2ZM5 16H8M11 16H14M17 16H19',
+ Mine:'M2 21L7 4H17L22 21H2ZM7 21V14H17V21M4 14H20M7 4L17 21M17 4L7 21',
+ Farm:'M3 20H21M5 20V7M12 20V3M19 20V7M5 12Q1 11 2 7Q5 8 5 12M5 15Q9 14 9 10Q5 11 5 15M12 9Q7 8 8 4Q12 5 12 9M12 13Q17 12 16 8Q12 9 12 13M19 12Q15 11 15 7Q19 8 19 12M19 15Q23 14 22 10Q19 11 19 15',
+ Hospital:'M9 3H15V9H21V15H15V21H9V15H3V9H9Z',
+ Barracks:'M3 9L12 3L21 9V22H3ZM3 9H21M6 12H9V15H6ZM15 12H18V15H15ZM10 22V18H14V22M12 3V0H20L18 2H12',
+ Factory:'M2 21V10L8 6V10L14 6V10H18V3H22V21H2ZM5 14H9V18H5ZM12 14H16V18H12ZM19 14V18'
+};
+const buildingPaths=Object.fromEntries(Object.entries(buildingArt).map(([k,v])=>[k,new Path2D(v)]));
+function buildingIcon(t){return `<svg class="building-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${buildingArt[t]}" fill="${t==='Hospital'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
+ctx.setTransform(2,0,0,2,0,0);
+const caps=[30,75,100,150], dirs=[[1,0],[-1,0],[0,1],[0,-1]], icons={};
+let money,iron,copper,crops,wave,seconds,period,paused,buildings,units,selected,placing,known,rival,logs,deposits,nextId,terrain,groundItems,peace,pendingCross;
+let pendingAttack=null,matchOver=false; let group=[],ruins=[],zoom=1,drag=null,suppressClick=false,matchDifficulty="Normal",crafted=0; const gameAttackPower=25;
+let started=false,pickup=null;
+const recipes={Sword:{level:1,i:5,c:2,mark:'SW'},Helmet:{level:2,i:6,c:2,mark:'HM'},Pickaxe:{level:3,i:4,c:1,mark:'PK'},Hoe:{level:3,i:3,c:1,mark:'HO'}};
+const passengers=v=>units.filter(u=>u.carrier===v);
+const toolCount=(b,name)=>workersAt(b).filter(u=>u.tool===name).length;
+
+const itemAt=(x,y)=>groundItems.find(g=>g.x===x&&g.y===y);
+for(const name of ['Fe','Cu']){let img=new Image();icons[name]=img;img.onload=()=>{if(buildings)draw()};img.src=name+'.webp'}
+const same=(a,b)=>a.x===b.x&&a.y===b.y;
+const inMap=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<W&&y>=0&&y<H;
+const playerTile=(x,y)=>inMap(x,y)&&x<PLAYER_EDGE;
+const key=(x,y)=>y*W+x;
+const neighbors=(x,y)=>dirs.map(([dx,dy])=>({x:x+dx,y:y+dy}));
+const depositAt=(x,y)=>deposits.find(d=>d.x===x&&d.y===y);
+const dimensions=t=>t==='Base'?[2,3]:t==='Barracks'?[1,2]:t==='Factory'?[2,2]:[1,1];
+function footprint(t,x,y){const [w,h]=dimensions(t);return Array.from({length:w*h},(_,i)=>({x:x+i%w,y:y+Math.floor(i/w)}))}
+function perimeter(b){const tiles=footprint(b.type,b.x,b.y), inside=new Set(tiles.map(p=>p.x+','+p.y)), result=new Map();for(const p of tiles)for(const n of neighbors(p.x,p.y)){const k=n.x+','+n.y;if(!inside.has(k))result.set(k,n)}return [...result.values()]}
+const buildingAt=(x,y)=>[...buildings,...rival.buildings].find(b=>{const [w,h]=dimensions(b.type);return x>=b.x&&x<b.x+w&&y>=b.y&&y<b.y+h});
+const unitAt=(x,y,except=null)=>units.find(u=>u!==except&&!u.job&&!u.carrier&&((u.x===x&&u.y===y)||(u.role==='vehicle'&&u.x+(u.horizontal?1:0)===x&&u.y+(u.horizontal?0:1)===y)));
+const playerUnits=()=>units.filter(u=>u.owner==='player');
+const rivalUnits=()=>units.filter(u=>u.owner==='rival');
+const unitName=u=>u.role==='vehicle'?'Transport':u.role==='soldier'?'Soldier':'Worker';
+const capacity=b=>4*b.level;
+const workersAt=b=>units.filter(u=>u.job===b);
+const reservations=b=>units.filter(u=>u.job===b||u.order?.kind==='job'&&u.order.b===b).length;
+const occupied=(x,y,except=null)=>!!(buildingAt(x,y)||unitAt(x,y,except));
+const terrainAt=(x,y)=>inMap(x,y)?terrain[y][x]:null;
+const dry=(x,y)=>inMap(x,y)&&terrainAt(x,y)!=='water';
+const freeCell=(x,y,u)=>(peace?(u?.owner==='rival'?inMap(x,y)&&x>=PLAYER_EDGE:playerTile(x,y)):inMap(x,y))&&dry(x,y)&&!occupied(x,y,u);
+const passable=(x,y,u,horizontal=u?.horizontal)=>freeCell(x,y,u)&&(u?.role!=='vehicle'||freeCell(x+(horizontal?1:0),y+(horizontal?0:1),u));
+const terrainNames={grass:'Grass',rocky:'Rocky',sand:'Sand',water:'Water'};
+function makeTerrain(){
+ // Fixed, connected map: organic land patches with lakes and a winding stream.
+ const patches=[['grass',5,7,6,6],['grass',14,15,6,4.5],['grass',25,7,5,5],['rocky',12,3,5,3.5],['rocky',4,17,4.5,3],['rocky',26,16,5,3.5],['sand',18,5,4,4],['sand',21,14,4,5]];
+ const lakes=[[8,13,2.5,2],[17,10,2.1,3.1],[25,4,1.8,1.6]];
+ const grid=Array.from({length:H},(_,y)=>Array.from({length:W},(_,x)=>{
+  let t='grass';let best=Infinity;
+  for(const [kind,cx,cy,rx,ry] of patches){let v=((x-cx)/rx)**2+((y-cy)/ry)**2+.12*Math.sin(x*2.4+y*1.9);if(v<best&&v<1.3){best=v;t=kind}}
+  for(const [cx,cy,rx,ry] of lakes)if(((x-cx)/rx)**2+((y-cy)/ry)**2+.08*Math.sin(x*3+y*2)<1)t='water';
+  return t;
+ }));
+ // Keep start and ore tiles dry, including every tile of an expanded vein.
+ for(const a of [...[...buildings,...rival.buildings].flatMap(b=>footprint(b.type,b.x,b.y)),...units,...deposits])if(grid[a.y][a.x]==='water')grid[a.y][a.x]='rocky';
+ return grid;
+}
+function farmInfo(b){const grass=terrainAt(b.x,b.y)==='grass',water=neighbors(b.x,b.y).some(p=>terrainAt(p.x,p.y)==='water');const boost=(grass?25:0)+(water?25:0);const workers=units.filter(u=>u.job===b).length;const base=4*b.level+workers*2;return {grass,water,boost,base,output:base*(100+boost)/100+2*toolCount(b,"Hoe")};}
+function buildable(t,x,y,owner='rival'){return footprint(t,x,y).every(p=>dry(p.x,p.y)&&((p.x<PLAYER_EDGE)===(owner==='player'))&&!occupied(p.x,p.y)&&!itemAt(p.x,p.y)&&(t==='Mine'?!!depositAt(p.x,p.y):!depositAt(p.x,p.y)));}
+const owned=b=>buildings.includes(b);
+function status(s){$('status').textContent=s}
+function logCategory(s){if(/built|upgraded|researched/i.test(s))return 'construction';if(/Production collected|Sold /i.test(s))return 'economy';if(/Worker|Soldier|Sword|Helmet|Pickaxe|Hoe|Transport|Factory started|Factory queued/i.test(s))return 'units';return 'general'}
+function renderLog(){const f=$('log-filter').value;const entries=logs.filter(x=>f==='all'||logCategory(x)===f).slice(0,60);$('log').replaceChildren(...entries.map(x=>{const d=document.createElement('div');d.textContent=x;return d}));if(!entries.length)$('log').textContent='No matching events.'}
+function note(s){logs.unshift('W'+wave+' · '+s);if(logs.length>500)logs.length=500;renderLog()}
+$('log-filter').onchange=renderLog;
+function makeUnit(id,x,y,role,owner='player'){const health=scaledHP(100,owner);return {id,x,y,role,owner,race:'Human',hp:health,maxHp:health,equipment:[],job:null,order:null,path:[]}}
+function reset(){strikes=[];started=true;closePickup();$('setup').close();$('difficulty-label').textContent=$('diff').value;closeAttack();if($('victory-dialog').open)$('victory-dialog').close();group=[];ruins=[];crafted=0;$('quantity').value='1';delete $('recipe').dataset.level;$('recipe').replaceChildren();drag=null;suppressClick=false;$('selection-box').hidden=true;$('log-filter').value='all';matchDifficulty=$('diff').value;setZoom(1);matchOver=false;$('sale-qty').value='5';closeResearch();if($('peace-dialog').open)$('peace-dialog').close();groundItems=[];peace=true;pendingCross=null;money=500;iron=15;copper=10;crops=0;wave=0;period=waveSeconds;seconds=period;paused=false;nextId=5;buildings=[{x:4,y:9,type:'Base',level:0,owner:'player'}];units=[makeUnit(1,6,9,'worker'),makeUnit(2,6,10,'worker'),makeUnit(3,27,9,'worker','rival'),makeUnit(4,27,10,'worker','rival')];selected=null;placing=null;known=new Set(['Mine','Farm']);rival={money:500,iron:15,copper:10,crops:0,buildings:[{x:25,y:9,type:'Base',level:0,owner:'rival'}]};deposits=[{x:2,y:4,s:'Fe'},{x:8,y:6,s:'Cu'},{x:13,y:3,s:'Fe'},{x:11,y:12,s:'Fe'},{x:16,y:15,s:'Cu'},{x:3,y:16,s:'Cu'},{x:23,y:4,s:'Fe'},{x:27,y:14,s:'Cu'}];
+// Extend each original deposit into a small contiguous ore vein.
+const original=deposits.slice();for(const d of original){for(const [dx,dy] of [[1,0],[0,1]]){let x=d.x+dx,y=d.y+dy;if(inMap(x,y)&&!depositAt(x,y)&&!occupied(x,y)&&((x<PLAYER_EDGE)===(d.x<PLAYER_EDGE)))deposits.push({x,y,s:d.s})}}
+terrain=makeTerrain();logs=[];$('pause').textContent='Pause';note('Match started');status('Select a unit, then a destination. Workers can enter mines and farms. Esc clears selection.');refresh();saveMatch(false)}
+function pay(i,c){if(iron<i||copper<c)return false;iron-=i;copper-=c;return true}
+function research(t){let d=defs[t];if(!d||known.has(t))return;if(pay(d.i,d.c)){known.add(t);note(t+' researched');status(t+' unlocked! Select it in Construction to build for $'+d.cost+'.')}else status('Not enough resources: '+d.i+' Fe / '+d.c+' Cu required.');refresh()}
+function place(t){closePickup();group=[];closeAttack();closeResearch();if(!known.has(t)||money<defs[t].cost)return;placing=t;selected=null;status(t==='Mine'?'Place Mine on a free Fe or Cu vein tile. Esc cancels.': 'Place '+t+' on a free land tile in your territory. Esc cancels.');refresh()}
+function saleAmount(t){const v={iron,copper,crops}[t];return $('sale-qty').value==='all'?v:Number($('sale-qty').value)}
+function sell(t){const v={iron,copper,crops}[t],n=saleAmount(t);if(v===undefined||n<=0||v<n)return;if(t==='iron')iron-=n;if(t==='copper')copper-=n;if(t==='crops')crops-=n;const proceeds=n*(t==='crops'?5:10);money+=proceeds;note('Sold '+n+' '+({iron:'Fe',copper:'Cu',crops:'crops'})[t]+' for $'+proceeds);refresh()}
+$('sale-qty').onchange=renderEconomyButtons;
+function upgrade(){let b=selected;if(!b||!owned(b)||b.level>=3)return;let n=b.level+1;if(pay(4*n,2*n)){b.level++;note(b.type+' upgraded to Lv '+b.level)}else status('Not enough resources.');refresh()}
+function recruit(role='worker'){if(role==='vehicle'){recruitTransport();return}const b=selected, cost=role==='soldier'?100:50, required=role==='soldier'?'Barracks':'Base';if(!b||!owned(b)||b.type!==required)return;if(money<cost||playerUnits().length>=caps[buildings[0].level]){status('Not enough money or population capacity.');return}const spots=perimeter(b).filter(p=>passable(p.x,p.y,null)&&!depositAt(p.x,p.y));if(!spots.length){status('No free recruitment tile beside '+b.type+'.');return}money-=cost;units.push(makeUnit(nextId++,spots[0].x,spots[0].y,role));note(unitName(units.at(-1))+' recruited');status('Unit recruited.');refresh()}
+function recruitTransport(){
+ const b=selected;
+ if(matchOver||!owned(b)||b.type!=='Barracks'||b.level<2||money<200||playerUnits().length>=caps[buildings[0].level])return;
+ const vehicle=makeUnit(nextId,0,0,'vehicle');
+ const spot=perimeter(b).flatMap(p=>[false,true].map(horizontal=>({...p,horizontal}))).find(p=>passable(p.x,p.y,vehicle,p.horizontal)&&!depositAt(p.x,p.y)&&!depositAt(p.x+Number(p.horizontal),p.y+Number(!p.horizontal)));
+ if(!spot){status('Clear two adjacent land tiles beside the Barracks.');return}
+ Object.assign(vehicle,spot);units.push(vehicle);nextId++;money-=200;selected=vehicle;note('Transport recruited');refresh()
+}
+function boardSoldier(u,v){
+ if(v.order||passengers(v).length+units.filter(w=>w.order?.kind==='board'&&w.order.b===v).length>=4){status('Stop the transport and check its available seats.');return}
+ issue(u,{kind:'board',b:v})
+}
+function unload(v){
+ if(!v||v.role!=='vehicle'||v.order||matchOver)return;
+ for(const u of passengers(v)){const exit=vehicleEdges(v).find(p=>passable(p.x,p.y,u));if(!exit)break;u.carrier=null;Object.assign(u,exit)}
+ status(passengers(v).length?'Clear more adjacent land to unload the remaining soldiers.':'All soldiers unloaded.');refresh()
+}
+function vehicleEdges(v){
+ const tail={x:v.x+(v.horizontal?1:0),y:v.y+(v.horizontal?0:1)};
+ return [...neighbors(v.x,v.y),...neighbors(tail.x,tail.y)].filter(p=>!same(p,v)&&!same(p,tail))
+}
+function turnTransport(v){
+ if(!v||v.role!=='vehicle'||v.order||matchOver)return;
+ if(units.some(u=>u.order?.kind==='board'&&u.order.b===v)){status('Wait for boarding soldiers before turning.');return}
+ if(!passable(v.x,v.y,v,!v.horizontal)){status('The transport needs a free tile to turn.');return}
+ v.horizontal=!v.horizontal;refresh()
+}
+function findPath(u,goals){
+ const vehicle=u.role==='vehicle',targets=new Set(goals.filter(p=>inMap(p.x,p.y)).map(p=>key(p.x,p.y)));
+ const stateKey=p=>key(p.x,p.y)+(p.horizontal?W*H:0);
+ const start={x:u.x,y:u.y,horizontal:!!u.horizontal},queue=[start],parent=new Map([[stateKey(start),null]]);
+ for(let i=0;i<queue.length;i++){
+  const here=queue[i];
+  if(targets.has(key(here.x,here.y))){
+   const path=[];for(let p=here;parent.get(stateKey(p));p=parent.get(stateKey(p)))path.push(p);
+   return path.reverse()
+  }
+  const options=neighbors(here.x,here.y).map(p=>({...p,horizontal:here.horizontal}));
+  if(vehicle)options.push({...here,horizontal:!here.horizontal});
+  for(const p of options){
+   if(!passable(p.x,p.y,u,p.horizontal)||parent.has(stateKey(p)))continue;
+   parent.set(stateKey(p),here);queue.push(p)
+  }
+ }
+ return null
+}
+function orderGoals(o){if(o.kind==='board')return vehicleEdges(o.b);return o.kind==='job'||o.kind==='approach'?perimeter(o.b):[{x:o.x,y:o.y}]}
+function finishOrder(u){let o=u.order;if(!o)return;u.order=null;u.path=[];
+ if(o.kind==='board'){const v=o.b;if(!v.order&&passengers(v).length<4&&vehicleEdges(v).some(p=>same(p,u))){u.carrier=v;u.x=v.x;u.y=v.y;selected=selected===u?v:selected;note('Soldier '+u.id+' boarded transport')}return}
+ if(o.kind==='pickup'){if(selected===u&&itemAt(u.x,u.y)===o.item)askGrab(u,o.item);return}
+ if(o.kind==='job'){if(workersAt(o.b).length>=capacity(o.b)){if(u.owner==='player')status('Workplace full. Worker remains outside.');return}u.job=o.b;u.x=o.b.x;u.y=o.b.y;note((u.owner==='rival'?'Rival ':'')+'Worker '+u.id+' entered '+o.b.type);if(u===selected)selected=o.b;if(u.owner==='player')status('Worker '+u.id+' is working inside '+o.b.type+'.');}else if(u===selected)status(unitName(u)+' '+u.id+' reached destination.');}
+function issue(u,o){if(u.role==='vehicle'&&units.some(w=>w.order?.kind==='board'&&w.order.b===u)){status('Wait for boarding soldiers.');return false}if(u.carrier||u.job)return false;if(o.kind==='job'&&o.b.owner!==u.owner)return false;if(o.kind==='job'&&(u.role!=='worker'||reservations(o.b)>=capacity(o.b))){status('Workplace full or unit cannot work here.');return false}let path=findPath(u,orderGoals(o));if(path===null){status('Destination blocked or unreachable. Unit remains in place.');return false}u.order=o;u.path=path;if(!path.length)finishOrder(u);else status(unitName(u)+' '+u.id+' moving.');return true}
+function moveUnits(){if(!started||$('setup').open||paused||matchOver)return;let changed=processWorkerExits();for(const u of units){if(!u.order)continue;if(u.order.kind==='attack'){if(updateAttackMovement(u))changed=true;continue}let next=u.path[0];if(!next||!passable(next.x,next.y,u,next.horizontal)){let path=findPath(u,orderGoals(u.order));if(path===null){u.order=null;u.path=[];if(u===selected)status('Route blocked. Unit stopped safely.');changed=true;continue}u.path=path;next=path[0]}if(next){u.x=next.x;u.y=next.y;if(u.role==='vehicle')u.horizontal=next.horizontal;if(u.role==="vehicle")for(const rider of passengers(u)){rider.x=u.x;rider.y=u.y}u.path.shift();changed=true}if(!u.path.length){finishOrder(u);changed=true}}if(changed){renderSelected();draw();positionAttack()}}
+function requestCross(u,o){pendingCross={u,o};$('peace-dialog').showModal()}
+function closePeace(){pendingCross=null;if($('peace-dialog').open)$('peace-dialog').close()}
+$('peace-cancel').onclick=closePeace;
+$('peace-dialog').addEventListener('cancel',()=>{pendingCross=null});
+$('peace-continue').onclick=()=>{const p=pendingCross;closePeace();if(!p||!units.includes(p.u))return;peace=false;note('Peace broken — border removed');if(p.o.kind==='attack'){requestAttack(p.u,p.o.target)}else{issue(p.u,p.o);status('Peace broken. Both sides may cross the border.')}refresh()};
+function scaledHP(base,owner){
+ const rules=difficultyRules[matchDifficulty];
+ return Math.round(base*(owner==='rival'?rules.ehp:rules.hp))
+}
+function gameMaxHP(t){return t.type?scaledHP(t.type==='Base'?500+100*t.level:150+50*(t.level-1),t.owner):t.maxHp}
+function gameHP(t){return t.type?Math.max(0,gameMaxHP(t)-(t.gameLoss||0)):t.hp}
+function gameTargetName(t){return t.type?'Rival '+t.type:'Rival '+unitName(t)+' '+t.id}
+function targetExists(t){return !!t&&gameHP(t)>0&&(t.type?rival.buildings.includes(t):units.includes(t)&&!t.job)}
+function gameAttackGoals(t){return t.type?perimeter(t):neighbors(t.x,t.y)}
+function closeAttack(){pendingAttack=null;$('attack-popup').hidden=true}
+function positionAttack(){positionPickup();if(!pendingAttack)return;const {u,target}=pendingAttack;if(selected!==u||!units.includes(u)||!targetExists(target)){closeAttack();return}const pop=$('attack-popup'),wrap=$('map-wrap');const px=(u.x+.5)*canvas.clientWidth/W,py=(u.y+.5)*canvas.clientHeight/H;pop.hidden=false;const left=Math.max(0,Math.min(wrap.clientWidth-pop.offsetWidth,px+14));const top=Math.max(0,Math.min(canvas.clientHeight-pop.offsetHeight,py+12));pop.style.left=left+'px';pop.style.top=top+'px'}
+function requestAttack(u,target){if(matchOver||!targetExists(target)||u.equipment[0]!=='Sword'){status('Equip a sword before giving an attack order.');return}pendingAttack={u,target};$('attack-target').textContent=gameTargetName(target)+' · '+gameHP(target)+' HP';positionAttack()}
+$('attack-cancel').onclick=()=>{closeAttack();status('Attack canceled.')};
+$('attack-confirm').onclick=()=>{const p=pendingAttack;closeAttack();if(!p||peace||matchOver||!targetExists(p.target)||p.u.equipment[0]!=='Sword')return;const path=findPath(p.u,gameAttackGoals(p.target));if(path===null){status('Target unreachable.');return}p.u.order={kind:'attack',target:p.target};p.u.path=path;note('Soldier '+p.u.id+' received attack order');status('Attack confirmed. Abstract damage is resolved each wave.');refresh()};
+window.addEventListener('resize',positionAttack);
+function updateAttackMovement(u){const t=u.order.target;if(!targetExists(t)){u.order=null;u.path=[];return true}const goals=gameAttackGoals(t);if(goals.some(p=>same(p,u))){if(u.path.length){u.path=[];return true}return false}const next=u.path[0],last=u.path.at(-1);if(!next||!passable(next.x,next.y,u)||!last||!goals.some(p=>same(p,last))){u.path=findPath(u,goals)||[];if(!u.path.length)return false}const p=u.path.shift();u.x=p.x;u.y=p.y;return true}
+function removeGameTarget(t){note(gameTargetName(t)+' defeated');if(t.type)ruins.push({x:t.x,y:t.y,type:t.type});if(t.type==='Base'){matchOver=true;paused=true;$('pause').textContent='Match ended';status('Victory — rival base defeated. Start a new match to play again.');closeAttack();showVictory();return}if(t.type){rival.buildings=rival.buildings.filter(b=>b!==t);for(const u of units.filter(u=>u.job===t)){u.job=null;const spot=[...perimeter(t),...footprint(t.type,t.x,t.y)].find(p=>passable(p.x,p.y,u));if(spot){u.x=spot.x;u.y=spot.y}else{units=units.filter(v=>v!==u)}}for(const u of units){if(u.order?.b===t){u.order=null;u.path=[]}}}else units=units.filter(u=>u!==t);if(selected===t)selected=null;for(const u of units){if(u.order?.target===t){u.order=null;u.path=[]}}}
+let strikes=[],frame=0;
+function attackEffect(from,to,damage,defense=false){
+ strikes.push({from,to,damage,defense,start:performance.now()});
+ if(!frame)frame=requestAnimationFrame(paintStrikes)
+}
+function paintStrikes(now){
+ strikes=strikes.filter(hit=>now-hit.start<580);
+ draw();frame=strikes.length?requestAnimationFrame(paintStrikes):0
+}
+function tileCenter(t){return {x:(t.x+.5)*S,y:(t.y+.5)*S}}
+function nearestBaseTile(base,u){
+ const [w,h]=dimensions(base.type);
+ return {x:Math.max(base.x,Math.min(base.x+w-1,u.x)),y:Math.max(base.y,Math.min(base.y+h-1,u.y))}
+}
+const defenseRange=3;
+function baseDistance(base,u){const p=nearestBaseTile(base,u);return Math.abs(p.x-u.x)+Math.abs(p.y-u.y)}
+function rivalDefense(){
+ const base=rival.buildings.find(b=>b.type==='Base');
+ if(peace||matchOver||!base)return;
+ const target=playerUnits().filter(u=>u.role==='soldier'&&!u.carrier&&baseDistance(base,u)<=defenseRange)
+ .sort((a,b)=>baseDistance(base,a)-baseDistance(base,b)||a.id-b.id)[0];
+ if(!target)return;
+ const damage=Math.min(target.hp,25);target.hp-=damage;
+ attackEffect(tileCenter(nearestBaseTile(base,target)),tileCenter(target),damage,true);
+ note('Rival base hit Soldier '+target.id+' · '+target.hp+' HP remaining');
+ if(!target.hp){units=units.filter(u=>u!==target);if(selected===target)selected=null;if(pickup?.u===target)closePickup();if(pendingAttack?.u===target)closeAttack()}
+}
+function drawCombat(){
+ const now=performance.now();ctx.save();
+ for(const h of strikes){
+  const t=Math.max(0,Math.min(1,(now-h.start)/580)),angle=Math.atan2(h.to.y-h.from.y,h.to.x-h.from.x);
+  ctx.save();ctx.translate(h.from.x,h.from.y);ctx.rotate(angle);ctx.globalAlpha=1-t;
+  ctx.strokeStyle=h.defense?'#983d32':'#443a2c';ctx.lineWidth=2.4;ctx.beginPath();
+  if(h.defense){ctx.moveTo(0,0);ctx.lineTo(Math.hypot(h.to.x-h.from.x,h.to.y-h.from.y)*Math.min(1,t*5),0)}
+  else{ctx.arc(0,0,17,-1.05+t*.8,-.9+1.95*Math.min(1,t*3))}
+  ctx.stroke();ctx.restore();ctx.save();ctx.textAlign='center';ctx.font='bold 11px monospace';ctx.strokeStyle='#fff5db';ctx.lineWidth=3;ctx.fillStyle='#803c31';ctx.globalAlpha=Math.min(1,(1-t)*4);
+  ctx.strokeText('−'+h.damage,h.to.x,h.to.y-5-t*16);ctx.fillText('−'+h.damage,h.to.x,h.to.y-5-t*16);ctx.restore()
+ }
+ ctx.restore()
+}
+function resolveGameAttacks(){if(peace)return;for(const u of playerUnits()){if(matchOver)break;if(u.order?.kind!=='attack'||u.equipment[0]!=='Sword')continue;const t=u.order.target;if(!targetExists(t)){u.order=null;u.path=[];continue}if(!gameAttackGoals(t).some(p=>same(p,u)))continue;attackEffect(tileCenter(u),tileCenter(t.type?nearestBaseTile(t,u):t),Math.min(gameAttackPower,gameHP(t)));if(t.type)t.gameLoss=(t.gameLoss||0)+gameAttackPower;else t.hp=Math.max(0,t.hp-gameAttackPower);note(gameTargetName(t)+' · '+gameHP(t)+' HP remaining');if(gameHP(t)<=0)removeGameTarget(t)}}
+function queueCount(b){return (b.jobs||[]).length}
+function renderWorkshop(){
+ const b=selected,show=b?.type==='Factory'&&owned(b)&&!group.length&&!matchOver;
+ $('workshop').hidden=!show;if(!show)return;
+ const picker=$('recipe'),names=Object.keys(recipes).filter(name=>recipes[name].level<=b.level);
+ if(picker.dataset.level!==String(b.level)){const prior=picker.value;picker.replaceChildren(...names.map(n=>new Option(n,n)));if(names.includes(prior))picker.value=prior;picker.dataset.level=b.level}
+ const n=Number($('quantity').value),name=picker.value,r=recipes[name];
+ $('enqueue').textContent='Queue '+n+' '+name+' · '+r.i*n+' Fe / '+r.c*n+' Cu';
+ $('enqueue').disabled=queueCount(b)+n>20||iron<n*r.i||copper<n*r.c
+}
+$('quantity').onchange=renderWorkshop;$('recipe').onchange=renderWorkshop;
+$('enqueue').onclick=()=>{
+ const b=selected,n=Number($('quantity').value),name=$('recipe').value,r=recipes[name];
+ if(matchOver||!owned(b)||b.type!=='Factory'||!r||r.level>b.level||![1,5,10,20].includes(n)||queueCount(b)+n>20||!pay(n*r.i,n*r.c))return;
+ (b.jobs??=[]).push(...Array(n).fill(name));note('Factory queued '+n+' '+name);refresh()
+};
+function switchSlots(){const u=selected;if(matchOver||!u||u.type||u.owner!=='player'||u.role!=='soldier'||u.equipment.length!==2)return;[u.equipment[0],u.equipment[1]]=[u.equipment[1],u.equipment[0]];status('Hand and back slots switched.');refresh()}
+function factoryTick(b){
+ if(!queueCount(b))return;
+ const spot=perimeter(b).find(p=>dry(p.x,p.y)&&!occupied(p.x,p.y)&&!depositAt(p.x,p.y)&&!itemAt(p.x,p.y));
+ if(!spot)return;
+ const name=b.jobs.shift();groundItems.push({...spot,name});crafted++;note(name+' ready at '+(spot.x+1)+', '+(spot.y+1))
+}
+function canGrab(u,item){
+ if(!u||!item||u.type||u.owner!=='player'||u.job||u.carrier)return false;
+ if(item.name==='Sword')return u.role==='soldier'&&u.equipment.length<2;
+ if(item.name==='Helmet')return u.role==='soldier'&&!u.helmet;
+ return u.role==='worker'&&['Pickaxe','Hoe'].includes(item.name)
+}
+function closePickup(){pickup=null;$('pickup').hidden=true}
+function positionPickup(){
+ if(!pickup)return;const {u,item}=pickup;
+ if(matchOver||selected!==u||u.order||!same(u,item)||!groundItems.includes(item)){closePickup();return}
+ const pop=$('pickup');pop.hidden=false;
+ pop.style.left=Math.max(0,Math.min(canvas.clientWidth-pop.offsetWidth,(u.x+.5)*canvas.clientWidth/W+12))+'px';
+ pop.style.top=Math.max(0,Math.min(canvas.clientHeight-pop.offsetHeight,(u.y+.5)*canvas.clientHeight/H+10))+'px'
+}
+function askGrab(u,item){
+ if(!canGrab(u,item)||u.order||!same(u,item))return;
+ closeAttack();pickup={u,item};$('pickup-title').textContent='Grab '+item.name+'?';
+ $('pickup-info').textContent=u.tool?'Your '+u.tool+' will drop on this tile.':unitName(u)+' '+u.id+' will equip this item.';
+ positionPickup()
+}
+$('pickup-no').onclick=closePickup;window.addEventListener('resize',positionPickup);
+$('pickup-yes').onclick=()=>{
+ const p=pickup;closePickup();if(!p||matchOver||!canGrab(p.u,p.item)||p.u.order||!same(p.u,p.item)||itemAt(p.u.x,p.u.y)!==p.item)return;
+ const {u,item}=p;groundItems.splice(groundItems.indexOf(item),1);
+ if(item.name==='Sword')u.equipment.push(item.name);
+ else if(item.name==='Helmet'){u.helmet=true;u.maxHp+=25;u.hp+=25}
+ else{if(u.tool)groundItems.push({x:u.x,y:u.y,name:u.tool});u.tool=item.name}
+ note(unitName(u)+' '+u.id+' equipped '+item.name);refresh()
+};
+function grab(){if(selected)askGrab(selected,itemAt(selected.x,selected.y))}
+
+function cancel(){closePickup();group=[];closeAttack();selected=null;placing=null;status('Selection cleared.');refresh()}
+function spreadFromExit(u,b,edges){
+ const reserved=new Set(units.filter(w=>w.order?.kind==='spread').map(w=>key(w.order.x,w.order.y)));
+ const queue=[{x:u.x,y:u.y,path:[]}],seen=new Set([key(u.x,u.y)]);
+ let best=null;
+ for(let i=0;i<queue.length;i++){
+  const p=queue[i],distance=Math.abs(p.x-b.x)+Math.abs(p.y-b.y);
+  if(p.path.length&&!edges.some(e=>same(e,p))&&!reserved.has(key(p.x,p.y))&&(!best||distance>best.distance))best={...p,distance};
+  if(p.path.length===3)continue;
+  for(const n of neighbors(p.x,p.y)){
+   const k=key(n.x,n.y);if(seen.has(k)||!passable(n.x,n.y,u))continue;
+   seen.add(k);queue.push({...n,path:[...p.path,n]})
+  }
+ }
+ if(!best)return false;
+ u.order={kind:'spread',x:best.x,y:best.y};u.path=best.path;return true
+}
+function processWorkerExits(){
+ let changed=false;
+ for(const u of units){
+  if(!u.exitRequested||!u.job)continue;
+  const b=u.job,edges=perimeter(b),exit=edges.find(p=>passable(p.x,p.y,u));
+  if(!exit){
+   for(const p of edges){
+    const blocker=unitAt(p.x,p.y);
+    if(blocker?.owner===u.owner&&blocker.role==='worker'&&!blocker.order&&spreadFromExit(blocker,b,edges)){changed=true;break}
+   }
+   continue
+  }
+  u.job=null;u.exitRequested=false;u.x=exit.x;u.y=exit.y;
+  spreadFromExit(u,b,edges);changed=true
+ }
+ return changed
+}
+function releaseAllWorkers(b){
+ if(!owned(b)||matchOver)return;
+ for(const u of workersAt(b))u.exitRequested=true;
+ processWorkerExits();status('Workers are leaving. If exits are blocked, the rest will wait inside.');refresh()
+}
+function releaseWorker(id){
+ const u=units.find(w=>w.id===id);if(!u||u.owner!=='player'||matchOver)return;
+ group=[];placing=null;
+ if(u.job){u.exitRequested=true;processWorkerExits();selected=u.job||u;status(u.job?'Waiting for a free exit.':'Worker released.')}
+ else{u.order=null;u.path=[];selected=u;status(unitName(u)+' stopped.')}
+ refresh()
+}
+
+function rivalRecruit(){
+ const b=rival.buildings[0];if(rival.money<50||rivalUnits().length>=caps[b.level])return false;
+ const spot=perimeter(b).find(p=>p.x>=PLAYER_EDGE&&dry(p.x,p.y)&&!occupied(p.x,p.y)&&!depositAt(p.x,p.y)&&!itemAt(p.x,p.y));
+ if(!spot)return false;rival.money-=50;units.push(makeUnit(nextId++,spot.x,spot.y,'worker','rival'));note('Rival recruited Worker');return true;
+}
+function rivalAssign(){
+ for(const u of rivalUnits().filter(u=>!u.job&&!u.order)){
+  const options=rival.buildings.filter(b=>['Mine','Farm'].includes(b.type)&&reservations(b)<capacity(b)).map(b=>({b,path:findPath(u,perimeter(b))})).filter(o=>o.path!==null).sort((a,b)=>a.path.length-b.path.length);
+  if(options.length){const {b,path}=options[0];u.order={kind:'job',b,x:b.x,y:b.y};u.path=path;if(!path.length)finishOrder(u);note('Rival assigned Worker');return true;}
+ }
+ return false;
+}
+function rivalAction(){if(wave%3===0&&rivalRecruit())return;if(wave%3===1&&rivalAssign())return;rivalBuild()}
+function rivalBuild(){
+ const types=['Fabricator','Mine','Farm'],preferred=types[rival.buildings.length%4===2?1:rival.buildings.length%4===3?2:0],base=rival.buildings[0];
+ for(const type of [preferred,...types.filter(t=>t!==preferred)]){
+  if(rival.money<defs[type].cost)continue;const candidates=[];
+  for(let y=1;y<H-1;y++)for(let x=PLAYER_EDGE;x<W;x++){
+   if(!buildable(type,x,y))continue;
+   const nearest=Math.min(...rival.buildings.map(v=>Math.abs(v.x-x)+Math.abs(v.y-y)));
+   if(nearest<2&&type!=='Mine')continue;
+   const distance=Math.abs(base.x-x)+Math.abs(base.y-y),spread=rival.buildings.filter(v=>v.x===x||v.y===y).length;
+   const bonus=type==='Farm'?farmInfo({x,y,level:1}).boost:0;
+   candidates.push({x,y,score:distance*.55+spread*1.4+Math.random()*4-bonus*.07});
+  }
+  if(!candidates.length)continue;candidates.sort((a,b)=>a.score-b.score);const {x,y}=candidates[0];rival.money-=defs[type].cost;rival.buildings.push({x,y,type,level:1,owner:'rival'});note('Rival built '+type);return;
+ }
+}
+function mineInfo(b){const d=depositAt(b.x,b.y), workers=workersAt(b).length;const baseFe=3*b.level+(d?.s==='Fe'?2*b.level:0),baseCu=b.level+(d?.s==='Cu'?2*b.level:0);return {baseFe,baseCu,workers,fe:baseFe+workers+(d?.s==='Fe'?2*toolCount(b,'Pickaxe'):0),cu:baseCu+workers+(d?.s==='Cu'?2*toolCount(b,'Pickaxe'):0)}}
+function tick(){if(matchOver)return;wave++;resolveGameAttacks();rivalDefense();if(matchOver){refresh();saveMatch(false);return}money+=25+(buildings[0].level===3?50:0);for(const b of buildings){if(b.type==='Fabricator')money+=100*b.level;if(b.type==='Mine'){const m=mineInfo(b);iron+=m.fe;copper+=m.cu}if(b.type==='Farm')crops+=farmInfo(b).output;if(b.type==='Factory')factoryTick(b)}rival.money+=25;for(const b of rival.buildings){if(b.type==='Fabricator')rival.money+=100*b.level;if(b.type==='Mine'){const m=mineInfo(b);rival.iron+=m.fe;rival.copper+=m.cu}if(b.type==='Farm')rival.crops+=farmInfo(b).output}rivalAction();note('Production collected');refresh();saveMatch(false)}
+
+function statIcon(s){return `<img class="resource-icon" src="${s}.webp" alt="" onerror="this.hidden=true"><strong>${s}</strong>`}
+function renderSelected(){renderWorkshop();positionPickup();const s=selected,actions=$('actions'),text=$('sel');group=group.filter(u=>units.includes(u)&&!u.job);if(group.length){text.textContent=group.length+' units selected · '+group.filter(u=>u.role==='worker').length+' workers / '+group.filter(u=>u.role==='soldier').length+' soldiers';actions.innerHTML='<small>Click open land to move the group. Select units individually for equipment and other orders.</small><br><button onclick="cancel()">Clear group</button>';return}if(!s){text.textContent='Nothing selected';actions.innerHTML=placing?'<button onclick="cancel()">Cancel placement</button>':'';return}
+ const line=(label,value,em=false)=>{const el=document.createElement('div');el.className=em?'line info-output boost':'line';el.textContent=label+': '+value;text.appendChild(el)};
+ if(s.type){const own=owned(s),workers=workersAt(s),d=depositAt(s.x,s.y),[w,h]=dimensions(s.type);text.textContent=`${own?'Your':'Rival'} ${s.type} / Lv ${s.level}`;line('Footprint',w+' × '+h);line('Health',gameHP(s)+'/'+gameMaxHP(s)+' HP');
+ if(s.type==='Farm'){const f=farmInfo(s);line('Hoe bonus / wave','+'+2*toolCount(s,'Hoe')+' crops');line('Terrain',terrainNames[terrainAt(s.x,s.y)]);line('Grass bonus',f.grass?'+25%':'+0%');line('Adjacent water bonus',f.water?'+25%':'+0%');line('Total terrain boost','+'+f.boost+'%');line('Base crops / wave',f.base);line('Actual crops / wave',f.output,true)}
+ if(s.type==='Mine'){const m=mineInfo(s);line('Ore vein',d?.s||'None');line('Pickaxe bonus','+'+2*toolCount(s,'Pickaxe')+' '+(d?.s||''));line('Base production / wave',m.baseFe+' Fe / '+m.baseCu+' Cu');line('Worker bonus','+'+m.workers+' Fe / +'+m.workers+' Cu');line('Actual production / wave',m.fe+' Fe / '+m.cu+' Cu',true)}
+ if(s.type==='Fabricator')line('Money / wave','+$'+100*s.level,true);
+ if(s.type==='Base'){line('Population capacity',caps[s.level]);line('Passive income / wave','+$'+(25+(s.level===3?50:0)))}
+ if(s.type==='Base'&&!own)line('Defense','25 damage to one soldier per wave within 3 tiles after peace breaks');
+ if(s.type==='Barracks')line('Recruitment','Soldier · $100 · no equipment');
+ if(s.type==='Factory'){line('Recipes','Lv 1 Sword · Lv 2 Helmet · Lv 3 Pickaxe and Hoe');line('Craft time','1 wave');line('Queue',queueCount(s)+'/20 items');line('Current item',s.jobs?.[0]||'Idle');line('Output','Dropped on adjacent free land tile');}
+ if(['Mine','Farm'].includes(s.type)){line('Workers inside',workers.length+'/'+capacity(s));if(own&&reservations(s)>workers.length)line('Workers arriving',reservations(s)-workers.length);for(const u of workers)line('Inside','Worker '+u.id+(u.exitRequested?' · waiting for exit':''))}
+ const full=playerUnits().length>=caps[buildings[0].level];actions.innerHTML=own?`${s.level<3?`<button ${iron<4*(s.level+1)||copper<2*(s.level+1)?'disabled':''} onclick="upgrade()">Upgrade (${4*(s.level+1)} Fe / ${2*(s.level+1)} Cu)</button>`:''}${s.type==='Base'?`<button ${money<50||full?'disabled':''} onclick="recruit('worker')">Recruit worker $50</button>`:''}${s.type==='Barracks'?`<button ${money<100||full?'disabled':''} onclick="recruit('soldier')">Recruit soldier $100</button>`:''}${s.type==='Barracks'?`<button ${s.level<2||money<200||full?'disabled':''} onclick="recruit('vehicle')">Transport $200 · Lv 2</button>`:''}${workers.length?'<button onclick="releaseAllWorkers(selected)">Release all workers</button>':''}${workers.map(u=>`<button onclick="releaseWorker(${u.id})">Release worker ${u.id}</button>`).join('')}<button onclick="cancel()">Clear</button>`:'<button onclick="cancel()">Clear</button>';
+ }else{text.textContent=`${s.owner==='rival'?'Rival ':''}${unitName(s)} ${s.id} · ${s.job?'Working at '+s.job.type:s.order?.kind==='attack'?'Attacking':s.order?'Moving':'Idle'}`;line('Race',s.race);line('Health',s.hp+'/'+s.maxHp+' HP');if(s.role==='vehicle'){line('Passengers',passengers(s).length+'/4');line('Footprint',s.horizontal?'2 × 1':'1 × 2');text.append('Select a soldier, then click this parked transport to board.');actions.innerHTML=`<button ${!passengers(s).length||s.order?'disabled':''} onclick="unload(selected)">Unload soldiers</button><button ${s.order?'disabled':''} onclick="turnTransport(selected)">Turn 90°</button><button onclick="releaseWorker(${s.id})">Stop</button><button onclick="cancel()">Clear</button>`;return}
+ if(s.role==='worker')line('Tool',s.tool||'Empty');
+ if(s.role==='soldier'){line('Helmet',s.helmet?'Equipped · +25 HP':'Empty');line('In hand',s.equipment[0]||'Empty');line('On back',s.equipment[1]||'Empty');line('Ground item',itemAt(s.x,s.y)?.name||'None');if(s.order?.kind==='attack')line('Target',gameTargetName(s.order.target))}actions.innerHTML=s.owner==='rival'?'<button onclick="cancel()">Clear</button>':`<button ${!canGrab(s,itemAt(s.x,s.y))||s.order?'disabled':''} onclick="grab()">Grab</button>${s.role==='soldier'?`<button ${s.equipment.length!==2?'disabled':''} onclick="switchSlots()">Switch hand / back</button>`:''}${s.job||s.order?`<button onclick="releaseWorker(${s.id})">Stop / unassign</button>`:''}<button onclick="cancel()">Clear</button>`}}
+
+function refresh(){$('stats').innerHTML=`<span class="stat">Wave ${wave} · ${seconds}s</span><span class="stat">$ <b>${money}</b></span><span class="stat">${statIcon('Fe')} <b>${iron}</b></span><span class="stat">${statIcon('Cu')} <b>${copper}</b></span><span class="stat">Crops <b>${crops}</b></span><span class="stat">Units ${playerUnits().length}/${caps[buildings[0].level]}</span><span class="stat">Rival ${rival.buildings.length} B / ${rivalUnits().length} W</span><span class="stat ${peace?'':'diplomacy-broken'}">${peace?'Peace':'Peace broken'}</span>`;renderEconomyButtons();renderSelected();draw();positionAttack()}
+function renderEconomyButtons(){
+ $('build').innerHTML=Object.keys(defs).map(t=>{const d=defs[t],ready=iron>=d.i&&copper>=d.c;
+  if(!known.has(t))return `<button class="locked" title="Research required: ${d.i} Fe / ${d.c} Cu" onclick='openResearch("${t}")'>${buildingIcon(t)} Unlock ${t}<small>Research: ${d.i} Fe / ${d.c} Cu</small></button>`;
+  return `<button class="${placing===t?'active':''}" ${money<d.cost?'disabled':''} title="${money<d.cost?'Not enough money':'Place '+t}" onclick='place("${t}")'>${buildingIcon(t)} ${t} $${d.cost}</button>`;
+ }).join('');
+ $('research-count').textContent=` ${known.size}/${Object.keys(defs).length} unlocked`;if($('research-tree').open)renderResearchTree();
+ for(const [t,v] of Object.entries({iron,copper,crops})){const b=$('sell-'+t),n=saleAmount(t),price=n*(t==='crops'?5:10);b.disabled=n<=0||v<n;b.textContent=`Sell ${$('sale-qty').value==='all'?'all ('+n+')':n} ${({iron:'Fe',copper:'Cu',crops:'crops'})[t]} · $${price}`;b.title=b.disabled?'Insufficient resources; available: '+v:'Receive $'+price;}
+}
+const researchBranches=[['Economy',['Fabricator','Farm']],['Industry',['Mine','Factory','Alloy factory (future)']],['Military',['Barracks','Advanced equipment (future)']],['Medicine',['Hospital','Advanced care (future)']]];
+let treeSignature='';
+function openResearch(focus){closePickup();closeAttack();placing=null;const d=$('research-tree');if(!d.open)d.showModal();treeSignature='';renderResearchTree();if(focus){const el=$('tech-'+focus);if(el)el.focus()}draw()}
+function closeResearch(){const d=$('research-tree');if(d.open)d.close()}
+function renderResearchTree(){const signature=[iron,copper,[...known].join(',')].join('|');if(signature===treeSignature)return;treeSignature=signature;$('tree-resources').textContent=`Available materials: ${iron} Fe / ${copper} Cu`;$('tree-branches').innerHTML=researchBranches.map(([name,techs])=>`<section class="tree-branch"><div class="branch-name">${name}</div>${techs.map(t=>{const d=defs[t];if(!d)return `<button disabled class="tree-node future">${t}<span>Not implemented</span></button>`;const done=known.has(t),ready=iron>=d.i&&copper>=d.c;return `<button id="tech-${t}" class="tree-node ${done?'done':ready?'available':''}" ${done||!ready?'disabled':''} onclick='research("${t}")'>${buildingIcon(t)}${t}<span>${done?'Unlocked':`${d.i} Fe / ${d.c} Cu · ${ready?'Research':'Need resources'}`}</span></button>`}).join('')}</section>`).join('')}
+function drawDeposit(d){let x=d.x*S,y=d.y*S,img=icons[d.s];ctx.fillStyle=d.s==='Fe'?'#e7b5a8':'#c87536';ctx.fillRect(x+2,y+2,26,26);if(img.complete&&img.naturalWidth)ctx.drawImage(img,x+2,y+2,26,26);else{ctx.fillStyle='#302b24';ctx.font='bold 13px monospace';ctx.fillText(d.s,x+5,y+18)}ctx.strokeStyle='#685b4b';ctx.strokeRect(x+2,y+2,26,26)}
+function drawRuin(b){const [w,h]=dimensions(b.type);ctx.save();ctx.translate(b.x*S,b.y*S);ctx.fillStyle='#c5beb0';ctx.fillRect(2,2,w*S-4,h*S-4);ctx.strokeStyle='#847b68';ctx.setLineDash([3,2]);ctx.strokeRect(2,2,w*S-4,h*S-4);ctx.setLineDash([]);for(let y=0;y<h;y++)for(let x=0;x<w;x++){ctx.fillStyle='#9d9689';ctx.fillRect(x*S+6,y*S+8,9,5);ctx.fillRect(x*S+16,y*S+17,7,6)}ctx.fillStyle='#514b42';ctx.font='bold 8px monospace';ctx.fillText('RUIN',4,h*S-5);ctx.restore()}
+function drawBuilding(b){if(gameHP(b)<=0)return;
+ const x=b.x*S,y=b.y*S,enemy=b.owner==='rival',active=b===selected,[tw,th]=dimensions(b.type),w=tw*S,h=th*S;
+ const ink=enemy?'#793e36':'#36543a',edge=enemy?'#a65f54':'#66805e',paper=enemy?'#e1bdb5':'#d0ddc9';ctx.save();ctx.translate(x,y);
+ ctx.fillStyle='#5f554026';ctx.fillRect(3,4,w-4,h-5);ctx.fillStyle=paper;ctx.fillRect(2,2,w-4,h-4);ctx.fillStyle='#ffffff40';ctx.fillRect(3,3,w-6,2);ctx.strokeStyle=edge;ctx.lineWidth=1+b.level*.28;ctx.strokeRect(2.5,2.5,w-5,h-5);if(b.level>=2){ctx.lineWidth=.55;ctx.strokeRect(4.3,4.3,w-8.6,h-8.6)}
+ const scale=Math.min((w-11)/24,(h-14)/24);ctx.save();ctx.translate((w-24*scale)/2,(h-8-24*scale)/2);ctx.scale(scale,scale);ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=1.65;ctx.lineJoin='round';ctx.lineCap='round';if(b.type==='Hospital')ctx.fill(buildingPaths[b.type]);else ctx.stroke(buildingPaths[b.type]);ctx.restore();
+ ctx.fillStyle=ink;ctx.font=`bold ${tw>1?10:7.5}px monospace`;ctx.textBaseline='alphabetic';const d=depositAt(b.x,b.y);ctx.fillText(b.type==='Mine'&&d?d.s:({Base:'BASE',Fabricator:'F',Mine:'M',Farm:'A',Hospital:'H',Barracks:'BR',Factory:'FC'})[b.type],5,h-5);ctx.textAlign='right';ctx.fillText(String(b.level),w-5,h-5);
+ const count=workersAt(b).length;if(count){ctx.fillStyle='#e6d199';ctx.fillRect(w-15,1,14,10);ctx.strokeStyle='#9f8953';ctx.lineWidth=.7;ctx.strokeRect(w-15,1,14,10);ctx.fillStyle='#54462b';ctx.textAlign='center';ctx.font='bold 7px monospace';ctx.fillText(String(count),w-8,8.5)}
+ if(enemy&&b.type==='Base'){ctx.fillStyle=ink;ctx.fillRect(w-15,6,8,6);ctx.fillRect(w-20,8,9,2)}
+ if(active){ctx.strokeStyle='#a07829';ctx.lineWidth=1.5;ctx.strokeRect(.8,.8,w-1.6,h-1.6)}ctx.restore();
+}
+function drawHealth(b){
+ const hp=gameHP(b),max=gameMaxHP(b);if(hp<=0||hp===max)return;
+ const [w]=dimensions(b.type),x=b.x*S+2,y=Math.max(1,b.y*S-7),width=w*S-4;
+ ctx.save();ctx.fillStyle='#403e33';ctx.fillRect(x,y,width,6);ctx.fillStyle='#e7c5ac';ctx.fillRect(x+1,y+1,width-2,4);
+ ctx.fillStyle='#608154';ctx.fillRect(x+1,y+1,(width-2)*hp/max,4);
+ if(b.type==='Base'){ctx.textAlign='center';ctx.font='bold 10px monospace';ctx.fillStyle='#fff5dc';ctx.fillRect(x,y>12?y-12:y+6,width,12);ctx.fillStyle='#443e33';ctx.fillText(hp+'/'+max,x+width/2,y>12?y-3:y+15)}ctx.restore()
+}
+function drawTerrain(){
+ const palette={grass:'#e4e9d1',rocky:'#e0dcd4',sand:'#f2e4bd',water:'#c7dfe5'};
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const t=terrainAt(x,y),px=x*S,py=y*S,seed=(x*73+y*131)%19;
+  ctx.fillStyle=palette[t];ctx.fillRect(px,py,S,S);
+  ctx.save();ctx.translate(px,py);ctx.lineWidth=.8;ctx.lineCap='round';ctx.beginPath();
+  if(t==='grass'){ctx.strokeStyle='#849c6560';let a=5+seed,b=7+seed%9;ctx.moveTo(a,b+5);ctx.lineTo(a-2,b+1);ctx.moveTo(a,b+5);ctx.lineTo(a,b);ctx.moveTo(a,b+5);ctx.lineTo(a+3,b+2);}
+  else if(t==='rocky'){ctx.strokeStyle='#81796d70';let a=5+seed%10,b=9+seed%7;ctx.moveTo(a,b+5);ctx.lineTo(a+3,b);ctx.lineTo(a+9,b+1);ctx.lineTo(a+12,b+6);ctx.closePath();ctx.moveTo(a+3,b);ctx.lineTo(a+6,b+6);}
+  else if(t==='sand'){ctx.strokeStyle='#b39b6855';for(let k=0;k<3;k++){let a=4+(seed+k*8)%23,b=6+(seed*2+k*7)%19;ctx.moveTo(a,b);ctx.lineTo(a+1.5,b);}}
+  else{ctx.strokeStyle='#6799ad80';for(let k=0;k<2;k++){let a=4+(seed+k*5)%9,b=8+k*12;ctx.moveTo(a,b);ctx.quadraticCurveTo(a+4,b-3,a+8,b);ctx.quadraticCurveTo(a+12,b+3,a+16,b);}}
+  ctx.stroke();ctx.restore();
+ }
+ // Shorelines: emphasize the actual blocked cells without hiding the grid.
+ ctx.strokeStyle='#80a7ad';ctx.lineWidth=1.1;ctx.beginPath();for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(terrainAt(x,y)==='water'){let a=x*S,b=y*S;if(terrainAt(x-1,y)!=='water'){ctx.moveTo(a,b);ctx.lineTo(a,b+S)}if(terrainAt(x+1,y)!=='water'){ctx.moveTo(a+S,b);ctx.lineTo(a+S,b+S)}if(terrainAt(x,y-1)!=='water'){ctx.moveTo(a,b);ctx.lineTo(a+S,b)}if(terrainAt(x,y+1)!=='water'){ctx.moveTo(a,b+S);ctx.lineTo(a+S,b+S)}}ctx.stroke();
+}
+function drawSwordToken(x,y,back=false){
+ ctx.save();ctx.translate(x,y);ctx.rotate(back?-.65:.6);ctx.strokeStyle='#514b39';ctx.lineWidth=1.05;ctx.lineJoin='round';ctx.lineCap='round';ctx.fillStyle='#eee9d9';ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(2,-4);ctx.lineTo(1,1);ctx.lineTo(-1,1);ctx.lineTo(-2,-4);ctx.closePath();ctx.fill();ctx.stroke();ctx.strokeStyle='#8c6a3d';ctx.beginPath();ctx.moveTo(-3,1);ctx.lineTo(3,1);ctx.moveTo(0,1);ctx.lineTo(0,5);ctx.stroke();ctx.restore();
+}
+function draw(){ctx.clearRect(0,0,900,600);drawTerrain();ctx.fillStyle='#b46a5d0a';ctx.fillRect(PLAYER_EDGE*S,0,(W-PLAYER_EDGE)*S,H*S);ctx.strokeStyle='#ddd5c3';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<=W;x++){ctx.moveTo(x*S,0);ctx.lineTo(x*S,600)}for(let y=0;y<=H;y++){ctx.moveTo(0,y*S);ctx.lineTo(900,y*S)}ctx.stroke();if(peace){ctx.save();ctx.strokeStyle='#aa9380';ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(PLAYER_EDGE*S,0);ctx.lineTo(PLAYER_EDGE*S,600);ctx.stroke();ctx.restore()}ctx.fillStyle='#746653';ctx.font='13px monospace';ctx.fillText(peace?'YOUR TERRITORY':'PEACE BROKEN',10,20);ctx.fillText('RIVAL ECONOMY',PLAYER_EDGE*S+10,20);for(const d of deposits)drawDeposit(d);for(const b of ruins)drawRuin(b);for(const b of [...buildings,...rival.buildings])drawBuilding(b);for(const g of groundItems){const x=g.x*S,y=g.y*S;ctx.save();ctx.fillStyle='#ead4a1';ctx.strokeStyle='#a07829';ctx.fillRect(x+3,y+3,24,24);ctx.strokeRect(x+3,y+3,24,24);ctx.fillStyle='#574424';ctx.font='bold 8px monospace';ctx.textAlign='center';ctx.fillText('ITEM',x+15,y+11);ctx.fillText(recipes[g.name].mark,x+15,y+23);ctx.restore()}if(selected&&!selected.type&&selected.path.length){ctx.save();ctx.strokeStyle='#56788f';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(selected.x*S+15,selected.y*S+15);for(const p of selected.path)ctx.lineTo(p.x*S+15,p.y*S+15);ctx.stroke();ctx.restore()}for(const u of units){if(u.job||u.carrier)continue;let x=u.x*S+15,y=u.y*S+15;
+ if(u.role==='vehicle'){ctx.save();ctx.translate(x-15,y-15);if(u.horizontal){ctx.translate(60,0);ctx.rotate(Math.PI/2)}ctx.fillStyle='#636954';ctx.fillRect(2,7,26,9);ctx.fillRect(2,44,26,9);ctx.fillStyle='#b9c59f';ctx.strokeStyle=selected===u?'#aa791a':'#52634a';ctx.lineWidth=2;ctx.fillRect(5,2,20,56);ctx.strokeRect(5,2,20,56);ctx.fillStyle='#587481';ctx.fillRect(8,7,14,8);ctx.fillStyle='#344530';ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.translate(15,34);if(u.horizontal)ctx.rotate(-Math.PI/2);ctx.fillText(passengers(u).length+'/4',0,3);ctx.restore();continue}
+ ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.fillStyle=(u===selected||group.includes(u))?'#d4b66f':u.owner==='rival'?'#d6a79e':u.role==='soldier'?'#b5c8b3':'#829bb4';ctx.fill();ctx.strokeStyle=(u===selected||group.includes(u))?'#7f6024':u.owner==='rival'?'#793e36':'#41566a';ctx.lineWidth=(u===selected||group.includes(u))?2:1.3;ctx.stroke();ctx.fillStyle='#273845';ctx.font='bold 8px monospace';ctx.textAlign='center';ctx.fillText(u.role==='soldier'?'S':u.owner==='rival'?'W':u.id,x,y+3);ctx.textAlign='start';if(u.helmet){ctx.fillStyle='#606d69';ctx.beginPath();ctx.arc(x,y-3,7,Math.PI,2*Math.PI);ctx.fill();ctx.fillRect(x-8,y-4,16,2)}
+ if(u.tool){ctx.save();ctx.translate(x+9,y);ctx.rotate(.4);ctx.strokeStyle='#72502f';ctx.lineWidth=2.3;ctx.beginPath();ctx.moveTo(0,-4);ctx.lineTo(0,6);ctx.stroke();ctx.strokeStyle='#364f59';ctx.beginPath();if(u.tool==='Pickaxe'){ctx.moveTo(-5,-2);ctx.quadraticCurveTo(0,-8,5,-2)}else{ctx.moveTo(-1,-5);ctx.lineTo(5,-5);ctx.lineTo(5,-1)}ctx.stroke();ctx.restore()}
+ if(u.equipment[0]==='Sword')drawSwordToken(x+10,y,false);if(u.equipment[1]==='Sword')drawSwordToken(x-10,y,true);if(u.hp<u.maxHp){ctx.fillStyle='#a65f54';ctx.fillRect(x-8,y-12,16,2);ctx.fillStyle='#65805e';ctx.fillRect(x-8,y-12,16*u.hp/u.maxHp,2)}}for(const b of [...buildings,...rival.buildings])drawHealth(b);drawCombat()}
+canvas.addEventListener('click',e=>{if(suppressClick){suppressClick=false;return}let r=canvas.getBoundingClientRect(),x=Math.floor((e.clientX-r.left-canvas.clientLeft)*W/canvas.clientWidth),y=Math.floor((e.clientY-r.top-canvas.clientTop)*H/canvas.clientHeight);if(!inMap(x,y)){status('Outside the map.');return}if(matchOver)return;closePickup();closeAttack();let b=buildingAt(x,y),u=unitAt(x,y);
+ if(group.length){if(u&&u.owner==='player'){group=[];selected=u;refresh();return}if(b||u||!dry(x,y)||peace&&!playerTile(x,y)){status('Group movement requires open accessible land. Select a unit for individual orders.');return}moveGroup(x,y);return}
+ if(placing){if(!buildable(placing,x,y,'player')){status(placing==='Mine'?'Mines require a free Fe or Cu ore vein in your territory.':'Cannot build here: entire footprint must be free, dry, inside your territory and off ore veins.');return}if(money<defs[placing].cost)return;money-=defs[placing].cost;const newBuilding={x,y,type:placing,level:1,owner:'player'};buildings.push(newBuilding);note(placing+' built');placing=null;selected=newBuilding;status('Building constructed.');}
+ else if(selected&&!selected.type&&selected.owner==='player'&&selected.role==='soldier'&&(u?.owner==='rival'||b?.owner==='rival')){const target=u?.owner==='rival'?u:b;if(selected.equipment[0]!=='Sword'){status('Equip a sword before giving an attack order.');return}if(peace){requestCross(selected,{kind:'attack',target,x,y});return}requestAttack(selected,target);return}
+ else if(u&&u===selected&&!u.order&&canGrab(u,itemAt(x,y))){askGrab(u,itemAt(x,y));return}
+ else if(u?.role==='vehicle'&&selected?.role==='soldier'&&selected.owner==='player'){boardSoldier(selected,u);refresh();return}
+ else if(u){selected=u;status((u.owner==='rival'?'Rival ':'')+unitName(u)+' '+u.id+' selected.'+(u.owner==='player'?' Click a destination.':' Inspect only.'));}
+ else if(selected&&!selected.type&&selected.owner==='player'){if(!dry(x,y)){status('Water is impassable. Unit remains on land.');return}const loot=itemAt(x,y);const o=canGrab(selected,loot)?{kind:'pickup',item:loot,x,y}:b?{kind:selected.role==='worker'&&owned(b)&&['Mine','Farm'].includes(b.type)?'job':'approach',x,y,b}:{kind:'move',x,y};if(peace&&!playerTile(x,y)){requestCross(selected,o);return}issue(selected,o)}
+ else if(b){selected=b;status((owned(b)?'Your ':'Rival ')+b.type+' selected.')}else if(peace&&!playerTile(x,y)){status('Rival territory. Select your unit to request entry.')}else{selected=null;status(depositAt(x,y)?depositAt(x,y).s+' ore vein: Mine can be placed here.':terrainAt(x,y)==='water'?'Water: impassable.':terrainNames[terrainAt(x,y)]+' tile.')}refresh()});
+
+function setZoom(z){zoom=Math.min(2.5,Math.max(1,z));$('map-wrap').style.width=(zoom*100)+'%';$('map-viewport').style.maxHeight=zoom>1?'min(76vh,760px)':'none';$('zoom-label').textContent=Math.round(zoom*100)+'%';$('zoom-out').disabled=zoom<=1;$('zoom-in').disabled=zoom>=2.5;if(zoom===1){$('map-viewport').scrollLeft=0;$('map-viewport').scrollTop=0}positionAttack()}
+$('zoom-out').onclick=()=>setZoom(zoom-.25);$('zoom-in').onclick=()=>setZoom(zoom+.25);$('zoom-reset').onclick=()=>setZoom(1);
+function localPoint(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(r.width,e.clientX-r.left)),y:Math.max(0,Math.min(r.height,e.clientY-r.top))}}
+function updateBox(p){const box=$('selection-box');box.hidden=false;box.style.left=Math.min(p.x,drag.x)+'px';box.style.top=Math.min(p.y,drag.y)+'px';box.style.width=Math.abs(p.x-drag.x)+'px';box.style.height=Math.abs(p.y-drag.y)+'px'}
+canvas.addEventListener('pointerdown',e=>{suppressClick=false;if(e.button!==0||placing||matchOver)return;drag={...localPoint(e),id:e.pointerId,moved:false};canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const p=localPoint(e);if(Math.hypot(p.x-drag.x,p.y-drag.y)>7)drag.moved=true;if(drag.moved)updateBox(p)});
+canvas.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;const p=localPoint(e),d=drag;drag=null;$('selection-box').hidden=true;if(!d.moved)return;suppressClick=true;closeAttack();selected=null;const r=canvas.getBoundingClientRect();group=playerUnits().filter(u=>!u.job&&!u.carrier&&u.role!=='vehicle'&&(u.x+.5)*r.width/W>=Math.min(d.x,p.x)&&(u.x+.5)*r.width/W<=Math.max(d.x,p.x)&&(u.y+.5)*r.height/H>=Math.min(d.y,p.y)&&(u.y+.5)*r.height/H<=Math.max(d.y,p.y));if(group.length===1){selected=group[0];group=[]}status(group.length?group.length+' units selected.':selected?'Unit selected.':'No available friendly units in selection.');refresh()});
+canvas.addEventListener('pointercancel',()=>{drag=null;$('selection-box').hidden=true});
+function moveGroup(x,y){const candidates=[];for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++)if(dry(xx,yy)&&(!peace||playerTile(xx,yy))&&!occupied(xx,yy))candidates.push({x:xx,y:yy});candidates.sort((a,b)=>Math.abs(a.x-x)+Math.abs(a.y-y)-Math.abs(b.x-x)-Math.abs(b.y-y));let moved=0;for(const u of group){const i=candidates.findIndex(p=>findPath(u,[p])!==null);if(i<0)continue;const p=candidates.splice(i,1)[0];if(issue(u,{kind:'move',...p}))moved++}status(moved+' of '+group.length+' units assigned destinations.');refresh()}
+function showVictory(){const time=wave*period,stats=[['Difficulty',matchDifficulty],['Waves completed',wave],['Simulated wave time',Math.floor(time/60)+'m '+time%60+'s'],['Money remaining','$'+money],['Units remaining',playerUnits().length],['Buildings',buildings.length],['Items produced',crafted]];$('victory-stats').replaceChildren(...stats.flatMap(([k,v])=>{const a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v;return [a,b]}));if(!$('victory-dialog').open)$('victory-dialog').showModal()}
+$('victory-review').onclick=()=>$('victory-dialog').close();$('victory-new').onclick=openSetup;
+function openSetup(){updateSaveMenu();closePickup();closeAttack();if($('victory-dialog').open)$('victory-dialog').close();$('diff').value=started?matchDifficulty:'Normal';$('resume-match').hidden=!started;previewDifficulty();$('setup').showModal()}
+const waveSeconds=15;
+const difficultyRules={
+ Easy:   {hp:2,   def:2,   ehp:1,   edef:1,   geo:2,   pk:2},
+ Normal: {hp:1,   def:1,   ehp:1,   edef:1,   geo:1,   pk:1},
+ Medium: {hp:0.8, def:0.8, ehp:1,   edef:1,   geo:1,   pk:1},
+ Hard:   {hp:0.8, def:0.8, ehp:1.2, edef:1.2, geo:0.5, pk:0.5},
+ Insane: {hp:0.5, def:0.5, ehp:2,   edef:2,   geo:0.5, pk:0.5}
+};
+const modifierLabels={hp:'HP · Allied health',def:'DEF · Allied defense',ehp:'EHP · Enemy health',edef:'EDEF · Enemy defense',geo:'GEO · Good event chance',pk:'PK · Positive karma'};
+function previewDifficulty(){
+ for(const button of $('difficulty-icons').children)button.setAttribute('aria-pressed',String(button.dataset.mode===$('diff').value));
+ const name=$('diff').value,rules=difficultyRules[name];
+ $('wave-preview').textContent='One wave every '+waveSeconds+' seconds.';
+ $('rules-title').textContent=name+' modifiers';
+ $('rules-list').replaceChildren(...Object.entries(modifierLabels).flatMap(([key,label])=>{
+  const term=document.createElement('dt'),value=document.createElement('dd');
+  term.textContent=label;value.textContent=rules[key]+'×';return [term,value]
+ }))
+
+}
+// The save contains a table of shared objects; references are restored as a graph.
+const saveKey='paperwar.match.v1';
+function snapshot(){
+ const objects=[],ids=new Map();
+ function encode(value){
+  if(value===null||typeof value!=='object')return value;
+  if(ids.has(value))return {ref:ids.get(value)};
+  const id=objects.length;ids.set(value,id);objects.push(null);
+  objects[id]=Array.isArray(value)?{array:value.map(encode)}:{fields:Object.fromEntries(Object.entries(value).map(([k,v])=>[k,encode(v)]))};
+  return {ref:id}
+ }
+ const root=encode({money,iron,copper,crops,wave,seconds,period,paused,buildings,units,selected,known:[...known],rival,logs,deposits,nextId,terrain,groundItems,peace,matchOver,ruins,matchDifficulty,crafted,group,zoom});
+ return {version:1,savedAt:new Date().toISOString(),wave,difficulty:matchDifficulty,root,objects}
+}
+function readSave(){
+ const raw=localStorage.getItem(saveKey);if(!raw)return null;
+ const data=JSON.parse(raw);
+ if(data.version!==1||!Array.isArray(data.objects)||!difficultyRules[data.difficulty])throw Error('Unsupported save');
+ return data
+}
+function decodeSave(data){
+ const objects=data.objects.map(n=>n.array?[]:{});
+ function decode(v){if(v&&typeof v==='object'){if(!Number.isInteger(v.ref)||v.ref<0||v.ref>=objects.length)throw Error('Invalid reference');return objects[v.ref]}return v}
+ data.objects.forEach((n,i)=>{if(n.array)objects[i].push(...n.array.map(decode));else for(const [key,value] of Object.entries(n.fields))Object.defineProperty(objects[i],key,{value:decode(value),writable:true,enumerable:true,configurable:true})});
+ const state=decode(data.root);
+ if(!Array.isArray(state.units)||!Array.isArray(state.buildings)||!state.buildings.length||!Array.isArray(state.rival?.buildings)||!Array.isArray(state.known)||!Array.isArray(state.terrain)||!difficultyRules[state.matchDifficulty])throw Error('Incomplete save');
+ return state
+}
+function updateSaveMenu(){
+ try{const data=readSave();$('load-game').disabled=!data;$('save-info').textContent=data?'Saved match · '+data.difficulty+' · Wave '+data.wave+' · '+new Date(data.savedAt).toLocaleString():'No local save yet.'}
+ catch{$('load-game').disabled=true;$('save-info').textContent='Local save unavailable or damaged.'}
+ $('save-game').disabled=!started
+}
+function saveMatch(manual){
+ if(!started)return false;
+ try{localStorage.setItem(saveKey,JSON.stringify(snapshot()));updateSaveMenu();if(manual)status('Match saved on this device.');return true}
+ catch{if(manual)status('Could not save. Browser storage is unavailable or full.');$('save-info').textContent='Save failed. Check browser storage.';return false}
+}
+function loadMatch(){
+ let state;
+ try{const data=readSave();if(!data)return;state=decodeSave(data)}
+ catch{$('save-info').textContent='Could not load the saved match.';return}
+ if(started&&!confirm('Replace the current match with the saved match?'))return;
+ ({money,iron,copper,crops,wave,seconds,period,paused,buildings,units,selected,rival,logs,deposits,nextId,terrain,groundItems,peace,matchOver,ruins,matchDifficulty,crafted,group,zoom}=state);
+ known=new Set(state.known);started=true;placing=null;pendingCross=null;strikes=[];drag=null;suppressClick=false;
+ closePickup();closeAttack();closeResearch();if($('peace-dialog').open)$('peace-dialog').close();if($('victory-dialog').open)$('victory-dialog').close();
+ $('selection-box').hidden=true;$('setup').close();$('diff').value=matchDifficulty;$('difficulty-label').textContent=matchDifficulty;
+ $('pause').textContent=matchOver?'Match ended':paused?'Resume':'Pause';
+ $('quantity').value='1';delete $('recipe').dataset.level;$('recipe').replaceChildren();setZoom(zoom);updateSaveMenu();status('Saved match loaded.');refresh();if(matchOver)showVictory()
+}
+$('save-game').onclick=()=>saveMatch(true);$('load-game').onclick=loadMatch;
+$('diff').onchange=previewDifficulty;$('begin').onclick=()=>{
+ let existing=false;try{existing=!!readSave()}catch{}
+ if(existing&&!confirm('Start a new match and overwrite your local save?'))return;
+ reset()
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&started&&!$('setup').open)saveMatch(false)});
+const emblemPaths={
+ Easy:'M12 3 L22 21 L2 21 Z',
+ Normal:'M12 2 L17 12 L12 22 L7 12 Z',
+ Medium:'M12 2 L17 12 L12 22 L7 12 Z M12 6 L15 12 L12 18 L9 12 Z',
+ Hard:'M12 2 Q14 10 22 12 Q14 14 12 22 Q10 14 2 12 Q10 10 12 2 Z',
+ Insane:'M12 2 Q13.5 9 15.5 8 Q18 8 21 6 Q16 11 17 12 Q16 13 21 18 Q18 16 15.5 16 Q13.5 15 12 22 Q10.5 15 8.5 16 Q6 16 3 18 Q8 13 7 12 Q8 11 3 6 Q6 8 8.5 8 Q10.5 9 12 2 Z'
+};
+const emblemColors=['#56774f','#647c87','#a27b3d','#a65e41','#8b414d'];
+Object.keys(difficultyRules).forEach((mode,i)=>{
+ const button=document.createElement('button'),icon=document.createElement('canvas');
+ button.type='button';button.dataset.mode=mode;icon.width=72;icon.height=72;
+ const pen=icon.getContext('2d');pen.scale(3,3);pen.lineWidth=1.3;pen.strokeStyle=emblemColors[i];pen.lineJoin='round';pen.stroke(new Path2D(emblemPaths[mode]));
+ button.append(icon,mode);button.onclick=()=>{$('diff').value=mode;previewDifficulty()};$('difficulty-icons').appendChild(button)
+});
+$('resume-match').onclick=()=>$('setup').close();$('setup').oncancel=e=>{if(!started)e.preventDefault()};
+canvas.addEventListener('contextmenu' ,e=>{e.preventDefault();cancel()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('setup').open&&!$('victory-dialog').open&&!$('research-tree').open&&!$('peace-dialog').open){if(pickup)closePickup();else if(pendingAttack)closeAttack();else cancel()}});$('start').onclick=openSetup;$('pause').onclick=()=>{if(matchOver)return;paused=!paused;$('pause').textContent=paused?'Resume':'Pause'};setInterval(()=>{if(!started||$('setup').open||paused)return;if(--seconds<=0){seconds=period;tick()}else refresh()},1000);setInterval(moveUnits,110);$('building-legend').innerHTML=Object.keys(buildingArt).map(t=>`<span>${buildingIcon(t)} ${t}</span>`).join('');openSetup();
+</script>
+</body>
+</html>
